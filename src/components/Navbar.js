@@ -2,14 +2,34 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 
 /**
  * Top navigation bar shared across all pages.
- * Includes the HerMarket brand, main links, auth buttons, and a mobile hamburger menu.
+ * Shows Login/Register when logged out, and Dashboard/Logout when logged in.
  */
 export default function Navbar() {
+  const router = useRouter();
+  const { user, profile, loading, signOut } = useAuth();
+
   // Track whether the mobile dropdown menu is open
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Track logout button loading state
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // Pick the right dashboard URL for the signed-in user's role
+  const role = profile?.role || user?.user_metadata?.role;
+  const dashboardHref =
+    role === "seller" ? "/dashboard/seller" : "/dashboard/customer";
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    await signOut();
+    setLoggingOut(false);
+    setIsMenuOpen(false);
+    router.push("/");
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-plum-200 bg-white/95 backdrop-blur-sm">
@@ -47,20 +67,45 @@ export default function Navbar() {
           </Link>
         </div>
 
-        {/* Desktop auth buttons */}
+        {/* Desktop auth actions */}
         <div className="hidden items-center gap-3 md:flex">
-          <Link
-            href="/login"
-            className="rounded-xl border border-plum-200 px-4 py-2 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-50"
-          >
-            Login
-          </Link>
-          <Link
-            href="/register"
-            className="rounded-xl bg-coral-500 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-coral-600"
-          >
-            Register
-          </Link>
+          {loading ? (
+            <span className="rounded-xl bg-plum-50 px-4 py-2 text-sm text-plum-600">
+              Loading...
+            </span>
+          ) : user ? (
+            <>
+              <Link
+                href={dashboardHref}
+                className="rounded-xl bg-plum-800 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-plum-700"
+              >
+                Dashboard
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="rounded-xl border border-plum-200 px-4 py-2 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loggingOut ? "Logging out..." : "Logout"}
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="rounded-xl border border-plum-200 px-4 py-2 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-50"
+              >
+                Login
+              </Link>
+              <Link
+                href="/register"
+                className="rounded-xl bg-coral-500 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-coral-600"
+              >
+                Register
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile hamburger menu button */}
@@ -123,21 +168,48 @@ export default function Navbar() {
             >
               Products
             </Link>
+
             <div className="mt-2 flex flex-col gap-2 border-t border-plum-100 pt-3">
-              <Link
-                href="/login"
-                onClick={() => setIsMenuOpen(false)}
-                className="rounded-xl border border-plum-200 px-4 py-2 text-center text-sm font-medium text-plum-800 hover:bg-plum-50"
-              >
-                Login
-              </Link>
-              <Link
-                href="/register"
-                onClick={() => setIsMenuOpen(false)}
-                className="rounded-xl bg-coral-500 px-4 py-2 text-center text-sm font-medium text-white hover:bg-coral-600"
-              >
-                Register
-              </Link>
+              {loading ? (
+                <span className="rounded-xl bg-plum-50 px-4 py-2 text-center text-sm text-plum-600">
+                  Loading...
+                </span>
+              ) : user ? (
+                <>
+                  <Link
+                    href={dashboardHref}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-xl bg-plum-800 px-4 py-2 text-center text-sm font-medium text-white hover:bg-plum-700"
+                  >
+                    Dashboard
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                    className="rounded-xl border border-plum-200 px-4 py-2 text-center text-sm font-medium text-plum-800 hover:bg-plum-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {loggingOut ? "Logging out..." : "Logout"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-xl border border-plum-200 px-4 py-2 text-center text-sm font-medium text-plum-800 hover:bg-plum-50"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="rounded-xl bg-coral-500 px-4 py-2 text-center text-sm font-medium text-white hover:bg-coral-600"
+                  >
+                    Register
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -145,4 +217,3 @@ export default function Navbar() {
     </header>
   );
 }
-
