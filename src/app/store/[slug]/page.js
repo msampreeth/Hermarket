@@ -1,17 +1,253 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { getCategoryInfo } from "@/lib/categories";
+import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
+import ProductCard from "@/components/ProductCard";
+
 /**
- * Storefront page placeholder (/store/[slug])
+ * Inner client component for /store/[slug].
+ * Uses useParams() (wrapped in Suspense below for Cache Components compatibility).
  */
-export default function StorePage() {
+function StorefrontContent() {
+  const params = useParams();
+  const slug = params?.slug;
+
+  const [store, setStore] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const loadStorefront = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase || !slug) {
+      return;
+    }
+
+    try {
+      const { data: storeData, error: storeError } = await supabase
+        .from("stores")
+        .select("*")
+        .eq("slug", slug)
+        .maybeSingle();
+
+      if (storeError) {
+        setErrorMessage(
+          storeError.message || "Could not load this storefront."
+        );
+        setLoading(false);
+        return;
+      }
+
+      if (!storeData) {
+        setStore(null);
+        setProducts([]);
+        setErrorMessage("");
+        setLoading(false);
+        return;
+      }
+
+      setStore(storeData);
+
+      // Load all products belonging to this store
+      const { data: productsData, error: productsError } = await supabase
+        .from("products")
+        .select("id, store_id, name, price, category, image_url")
+        .eq("store_id", storeData.id)
+        .order("id", { ascending: false });
+
+      if (productsError) {
+        setErrorMessage(
+          productsError.message || "Could not load store products."
+        );
+        setLoading(false);
+        return;
+      }
+
+      setProducts(productsData || []);
+      setErrorMessage("");
+    } catch {
+      setErrorMessage("Something went wrong while loading this storefront.");
+    } finally {
+      setLoading(false);
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    loadStorefront();
+  }, [loadStorefront]);
+
+  function handleRetry() {
+    setLoading(true);
+    setErrorMessage("");
+    loadStorefront();
+  }
+
+  // Loading skeleton
+  if (loading) {
+    return (
+      <section className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6">
+        <div className="h-44 w-full animate-pulse rounded-3xl bg-plum-100/70" />
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="h-64 animate-pulse rounded-2xl bg-white shadow-sm"
+            />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  // Error state
+  if (errorMessage) {
+    return (
+      <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
+          <h1 className="text-xl font-bold text-plum-900">
+            Unable to Load Storefront
+          </h1>
+          <p className="mt-2 text-sm text-red-700">{errorMessage}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="rounded-xl bg-plum-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-plum-700"
+            >
+              Try Again
+            </button>
+            <Link
+              href="/products"
+              className="rounded-xl border border-plum-200 bg-white px-5 py-2.5 text-sm font-medium text-plum-800 hover:bg-plum-50"
+            >
+              Browse Products
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Friendly "Store not found" state
+  if (!store) {
+    return (
+      <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+        <div className="rounded-2xl border border-dashed border-plum-200 bg-white p-10 text-center shadow-sm">
+          <p className="text-3xl" aria-hidden="true">
+            🏪
+          </p>
+          <h1 className="mt-3 text-2xl font-bold text-plum-900">
+            Store not found
+          </h1>
+          <p className="mt-2 text-sm text-plum-700">
+            We could not find a HerMarket storefront at{" "}
+            <span className="font-mono font-medium">/store/{slug}</span>.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/products"
+              className="rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-coral-600"
+            >
+              Browse products
+            </Link>
+            <Link
+              href="/"
+              className="rounded-xl border border-plum-200 px-5 py-2.5 text-sm font-medium text-plum-800 hover:bg-plum-50"
+            >
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const cat = getCategoryInfo(store.category);
+
   return (
-    <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <div className="rounded-2xl border border-plum-100 bg-white p-8 shadow-sm">
-        <h1 className="text-3xl font-bold text-plum-900">Maker Storefront</h1>
-        <p className="mt-2 text-base text-plum-700">
-          This entrepreneur&apos;s store profile, location, and products will
-          appear here soon.
-        </p>
+    <section className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-12">
+      {/* Storefront Header Banner */}
+      <div className="rounded-3xl bg-gradient-to-br from-plum-900 via-plum-800 to-plum-700 p-6 text-white shadow-md sm:p-10">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-500/20 px-3.5 py-1 text-xs font-semibold uppercase tracking-wide text-coral-200">
+          <span aria-hidden="true">{cat.emoji}</span>
+          <span>{cat.label}</span>
+        </span>
+
+        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+          {store.name}
+        </h1>
+
+        {store.description && (
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-plum-100 sm:text-base">
+            {store.description}
+          </p>
+        )}
+
+        {store.address && (
+          <p className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-medium text-coral-100 sm:text-sm">
+            <span aria-hidden="true">📍</span>
+            <span>{store.address}</span>
+          </p>
+        )}
+      </div>
+
+      {/* Store Products Grid */}
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-bold text-plum-900">
+            Products from {store.name}
+          </h2>
+          <span className="text-sm text-plum-700">
+            {products.length} {products.length === 1 ? "item" : "items"}
+          </span>
+        </div>
+
+        {products.length === 0 ? (
+          <div className="mt-5 rounded-2xl border border-dashed border-plum-200 bg-white p-10 text-center">
+            <p className="text-2xl" aria-hidden="true">
+              🛍️
+            </p>
+            <h3 className="mt-2 text-base font-semibold text-plum-900">
+              No products listed yet
+            </h3>
+            <p className="mt-1 text-sm text-plum-700">
+              This store hasn&apos;t added any products yet. Check back soon!
+            </p>
+          </div>
+        ) : (
+          <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {products.map((product) => (
+              <ProductCard
+                key={product.id}
+                id={product.id}
+                image={product.image_url}
+                name={product.name}
+                price={product.price}
+                category={product.category}
+                storeName={store.name}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
+function StorefrontFallback() {
+  return (
+    <section className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6">
+      <div className="h-44 w-full animate-pulse rounded-3xl bg-plum-100/70" />
+    </section>
+  );
+}
+
+export default function StorePage() {
+  return (
+    <Suspense fallback={<StorefrontFallback />}>
+      <StorefrontContent />
+    </Suspense>
+  );
+}

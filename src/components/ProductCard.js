@@ -1,43 +1,85 @@
+import Link from "next/link";
+import { getCategoryInfo } from "@/lib/categories";
+
 /**
- * Reusable card to display a single product in listings and storefronts.
+ * Reusable marketplace product card.
+ * Clicking the card opens `/products/[id]`.
  *
  * Props:
- * - image: URL string for the product photo (optional; falls back to placeholder)
+ * - id: Product ID used for linking to /products/[id]
+ * - image: Product photo URL (optional; renders a warm fallback placeholder)
  * - name: Product title
- * - price: Numeric or string price shown in Indian Rupees (₹)
- * - storeName: Name of the maker's store
+ * - price: Price in Indian Rupees (₹)
+ * - category: Category key (e.g., "bakery", "crafts")
+ * - storeName: Seller's store name
  */
-export default function ProductCard({ image, name, price, storeName }) {
-  return (
-    <article className="overflow-hidden rounded-2xl border border-plum-100 bg-white shadow-sm transition-shadow hover:shadow-md">
-      {/* Product image area */}
-      <div className="aspect-[4/3] w-full overflow-hidden bg-plum-50">
+export default function ProductCard({
+  id,
+  image,
+  name,
+  price,
+  category,
+  storeName,
+}) {
+  const cat = getCategoryInfo(category);
+
+  const cardContent = (
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-plum-100 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-plum-200 hover:shadow-lg">
+      {/* Product image with warm placeholder fallback */}
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-plum-50 to-coral-50">
         {image ? (
           <img
             src={image}
-            alt={name || "Product image"}
-            className="h-full w-full object-cover"
+            alt={name || "Product photo"}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-sm font-medium text-plum-600">
-            No image
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-plum-600">
+            <span className="text-3xl" aria-hidden="true">
+              {cat.emoji}
+            </span>
+            <span className="text-xs font-medium text-plum-600">
+              Handmade item
+            </span>
           </div>
         )}
+
+        {/* Category badge */}
+        <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-medium text-plum-900 shadow-xs backdrop-blur-xs">
+          <span aria-hidden="true">{cat.emoji}</span>
+          <span>{cat.label}</span>
+        </span>
       </div>
 
       {/* Product details */}
-      <div className="p-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-coral-600">
+      <div className="flex flex-1 flex-col p-4">
+        <p className="truncate text-xs font-semibold uppercase tracking-wide text-coral-600">
           {storeName || "Local Maker"}
         </p>
-        <h3 className="mt-1 line-clamp-2 text-base font-semibold text-plum-900">
+
+        <h3 className="mt-1 line-clamp-2 text-base font-semibold text-plum-900 transition-colors group-hover:text-plum-700">
           {name || "Untitled Product"}
         </h3>
-        <p className="mt-2 text-lg font-bold text-plum-800">
-          ₹{price ?? 0}
-        </p>
+
+        <div className="mt-auto flex items-center justify-between pt-3">
+          <p className="text-lg font-bold text-plum-800">
+            ₹{Number(price ?? 0).toLocaleString("en-IN")}
+          </p>
+          <span className="text-xs font-medium text-plum-600 transition-transform group-hover:translate-x-0.5 group-hover:text-coral-600">
+            View &rarr;
+          </span>
+        </div>
       </div>
     </article>
   );
-}
 
+  if (id) {
+    return (
+      <Link href={`/products/${id}`} className="block h-full">
+        {cardContent}
+      </Link>
+    );
+  }
+
+  return cardContent;
+}

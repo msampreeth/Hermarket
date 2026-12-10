@@ -1,16 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import Logo from "@/components/Logo";
 
 /**
- * Top navigation bar shared across all pages.
- * Shows Login/Register when logged out, and Dashboard/Logout when logged in.
+ * Inner Navbar content that reads the current route with usePathname().
+ * Wrapped in <Suspense> below so dynamic routes work with Cache Components.
  */
-export default function Navbar() {
+function NavbarContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const { user, profile, loading, signOut } = useAuth();
 
   // Track whether the mobile dropdown menu is open
@@ -23,6 +25,11 @@ export default function Navbar() {
   const dashboardHref =
     role === "seller" ? "/dashboard/seller" : "/dashboard/customer";
 
+  const isHomeActive = pathname === "/";
+  const isProductsActive =
+    pathname === "/products" || pathname?.startsWith("/products/");
+  const isDashboardActive = pathname?.startsWith("/dashboard");
+
   async function handleLogout() {
     setLoggingOut(true);
     await signOut();
@@ -32,36 +39,39 @@ export default function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-plum-200 bg-white/95 backdrop-blur-sm">
+    <>
       <nav
         aria-label="Main navigation"
         className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6"
       >
-        {/* Brand logo and name */}
+        {/* Brand logo and wordmark */}
         <Link
           href="/"
-          className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-plum-800"
           onClick={() => setIsMenuOpen(false)}
+          className="transition-opacity hover:opacity-90"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-plum-800 text-sm font-bold text-coral-100 shadow-sm">
-            HM
-          </span>
-          <span>
-            Her<span className="text-coral-500">Market</span>
-          </span>
+          <Logo />
         </Link>
 
-        {/* Desktop navigation links */}
-        <div className="hidden items-center gap-6 md:flex">
+        {/* Desktop navigation links with active state */}
+        <div className="hidden items-center gap-2 md:flex">
           <Link
             href="/"
-            className="text-sm font-medium text-plum-900 transition-colors hover:text-coral-500"
+            className={`rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+              isHomeActive
+                ? "bg-plum-50 font-semibold text-plum-900"
+                : "text-plum-800 hover:bg-plum-50/70 hover:text-coral-600"
+            }`}
           >
             Home
           </Link>
           <Link
             href="/products"
-            className="text-sm font-medium text-plum-900 transition-colors hover:text-coral-500"
+            className={`rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+              isProductsActive
+                ? "bg-plum-50 font-semibold text-plum-900"
+                : "text-plum-800 hover:bg-plum-50/70 hover:text-coral-600"
+            }`}
           >
             Products
           </Link>
@@ -77,7 +87,11 @@ export default function Navbar() {
             <>
               <Link
                 href={dashboardHref}
-                className="rounded-xl bg-plum-800 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-plum-700"
+                className={`rounded-xl px-4 py-2 text-sm font-medium shadow-sm transition-colors ${
+                  isDashboardActive
+                    ? "bg-coral-500 text-white"
+                    : "bg-plum-800 text-white hover:bg-plum-700"
+                }`}
               >
                 Dashboard
               </Link>
@@ -94,7 +108,11 @@ export default function Navbar() {
             <>
               <Link
                 href="/login"
-                className="rounded-xl border border-plum-200 px-4 py-2 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-50"
+                className={`rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${
+                  pathname === "/login"
+                    ? "border-plum-600 bg-plum-50 text-plum-900"
+                    : "border-plum-200 text-plum-800 hover:bg-plum-50"
+                }`}
               >
                 Login
               </Link>
@@ -117,7 +135,6 @@ export default function Navbar() {
           className="inline-flex items-center justify-center rounded-xl border border-plum-200 p-2 text-plum-800 transition-colors hover:bg-plum-50 md:hidden"
         >
           {isMenuOpen ? (
-            // Close (X) icon
             <svg
               className="h-5 w-5"
               fill="none"
@@ -132,7 +149,6 @@ export default function Navbar() {
               />
             </svg>
           ) : (
-            // Hamburger icon
             <svg
               className="h-5 w-5"
               fill="none"
@@ -153,18 +169,26 @@ export default function Navbar() {
       {/* Mobile dropdown menu */}
       {isMenuOpen && (
         <div className="border-t border-plum-100 bg-white px-4 py-4 md:hidden">
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
             <Link
               href="/"
               onClick={() => setIsMenuOpen(false)}
-              className="rounded-xl px-3 py-2 text-sm font-medium text-plum-900 hover:bg-plum-50"
+              className={`rounded-xl px-3 py-2 text-sm font-medium ${
+                isHomeActive
+                  ? "bg-plum-50 font-semibold text-plum-900"
+                  : "text-plum-900 hover:bg-plum-50"
+              }`}
             >
               Home
             </Link>
             <Link
               href="/products"
               onClick={() => setIsMenuOpen(false)}
-              className="rounded-xl px-3 py-2 text-sm font-medium text-plum-900 hover:bg-plum-50"
+              className={`rounded-xl px-3 py-2 text-sm font-medium ${
+                isProductsActive
+                  ? "bg-plum-50 font-semibold text-plum-900"
+                  : "text-plum-900 hover:bg-plum-50"
+              }`}
             >
               Products
             </Link>
@@ -214,6 +238,40 @@ export default function Navbar() {
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * Static fallback header rendered briefly while Suspense resolves on dynamic routes.
+ */
+function NavbarFallback() {
+  return (
+    <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+      <Link href="/">
+        <Logo />
+      </Link>
+      <div className="hidden items-center gap-2 md:flex">
+        <span className="rounded-xl px-3.5 py-2 text-sm text-plum-800">
+          Home
+        </span>
+        <span className="rounded-xl px-3.5 py-2 text-sm text-plum-800">
+          Products
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Sticky top navigation bar shared across all pages.
+ */
+export default function Navbar() {
+  return (
+    <header className="sticky top-0 z-40 border-b border-plum-200/80 bg-white/95 shadow-sm backdrop-blur-sm">
+      <Suspense fallback={<NavbarFallback />}>
+        <NavbarContent />
+      </Suspense>
     </header>
   );
 }
