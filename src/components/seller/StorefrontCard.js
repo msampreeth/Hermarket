@@ -4,11 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { CATEGORIES, slugify } from "@/lib/categories";
+import { getCurrentPosition } from "@/lib/geo";
+import LeafletMap from "@/components/LeafletMap";
 
 /**
  * "Your storefront" card on the seller dashboard.
  * - If the seller has no store yet: shows a form to create one with auto-generated slug.
- * - If the seller already has a store: lets her edit details and open /store/<slug>.
+ * - If the seller already has a store: lets her edit details, pick her store location, and open /store/<slug>.
  */
 export default function StorefrontCard({
   userId,
@@ -24,14 +26,27 @@ export default function StorefrontCard({
   const [category, setCategory] = useState(store?.category || "bakery");
   const [phone, setPhone] = useState(store?.phone || defaultPhone || "");
   const [address, setAddress] = useState(store?.address || "");
+  const [latitude, setLatitude] = useState(
+    store?.latitude !== null && store?.latitude !== undefined
+      ? Number(store.latitude)
+      : null
+  );
+  const [longitude, setLongitude] = useState(
+    store?.longitude !== null && store?.longitude !== undefined
+      ? Number(store.longitude)
+      : null
+  );
 
   // UI feedback states
   const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
   // Live preview of the URL slug when creating a new store
   const previewSlug = isEditing ? store.slug : slugify(name);
+  const hasCoordinates = latitude !== null && longitude !== null;
 
   function validateForm() {
     if (!name.trim()) {
@@ -53,6 +68,28 @@ export default function StorefrontCard({
     return "";
   }
 
+  async function handleUseCurrentLocation() {
+    setLocationError("");
+    setLocating(true);
+    try {
+      const pos = await getCurrentPosition();
+      setLatitude(Number(pos.lat.toFixed(6)));
+      setLongitude(Number(pos.lng.toFixed(6)));
+    } catch (err) {
+      setLocationError(
+        err?.message || "Could not detect your current location."
+      );
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  function handleClearLocation() {
+    setLatitude(null);
+    setLongitude(null);
+    setLocationError("");
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setErrorMessage("");
@@ -65,7 +102,9 @@ export default function StorefrontCard({
     }
 
     if (!supabase || !userId) {
-      setErrorMessage("Unable to connect right now. Please refresh and try again.");
+      setErrorMessage(
+        "Unable to connect right now. Please refresh and try again."
+      );
       return;
     }
 
@@ -82,6 +121,8 @@ export default function StorefrontCard({
             category,
             phone: phone.trim(),
             address: address.trim(),
+            latitude,
+            longitude,
           })
           .eq("id", store.id)
           .eq("owner_id", userId)
@@ -89,7 +130,9 @@ export default function StorefrontCard({
           .single();
 
         if (error) {
-          setErrorMessage(error.message || "Could not update your storefront.");
+          setErrorMessage(
+            error.message || "Could not update your storefront."
+          );
           setSaving(false);
           return;
         }
@@ -107,7 +150,9 @@ export default function StorefrontCard({
           .maybeSingle();
 
         if (slugCheckError) {
-          setErrorMessage("Could not verify store link availability. Please try again.");
+          setErrorMessage(
+            "Could not verify store link availability. Please try again."
+          );
           setSaving(false);
           return;
         }
@@ -131,6 +176,8 @@ export default function StorefrontCard({
             category,
             phone: phone.trim(),
             address: address.trim(),
+            latitude,
+            longitude,
           })
           .select("*")
           .single();
@@ -144,7 +191,9 @@ export default function StorefrontCard({
                 : "You already have a storefront registered on this account."
             );
           } else {
-            setErrorMessage(error.message || "Could not create your storefront.");
+            setErrorMessage(
+              error.message || "Could not create your storefront."
+            );
           }
           setSaving(false);
           return;
@@ -168,7 +217,7 @@ export default function StorefrontCard({
           <h2 className="text-xl font-bold text-plum-900">Your storefront</h2>
           <p className="mt-1 text-sm text-plum-700">
             {isEditing
-              ? "Update your business details anytime."
+              ? "Update your business details and store pin anytime."
               : "Set up your shop profile so customers can discover your work."}
           </p>
         </div>
@@ -274,7 +323,7 @@ export default function StorefrontCard({
             />
           </div>
 
-          {/* Address */}
+          {/* Address (manual fallback & display text) */}
           <div>
             <label
               htmlFor="store-address"
@@ -312,6 +361,82 @@ export default function StorefrontCard({
           />
         </div>
 
+        {/* Store Location Section */}
+        <div className="space-y-3 rounded-2xl border border-plum-100 bg-plum-50/40 p-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-plum-900">
+                Store location
+              </h3>
+              <p className="text-xs text-plum-700">
+                Optional, but helps nearby buyers find your products in &ldquo;Near
+                me&rdquo;.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleUseCurrentLocation}
+              disabled={locating}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-plum-200 bg-white px-4 py-2 text-xs font-semibold text-plum-800 shadow-xs transition-colors hover:bg-plum-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span aria-hidden="true">📍</span>
+              <span>
+                {locating ? "Finding location..." : "Use my current location"}
+              </span>
+            </button>
+          </div>
+
+          {locationError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+            >
+              {locationError}
+            </div>
+          )}
+
+          {/* Interactive Leaflet Map Picker */}
+          <div>
+            <p className="mb-2 text-xs font-medium text-plum-800">
+              Pick on map (click anywhere or drag the pin):
+            </p>
+            <LeafletMap
+              interactive
+              latitude={latitude}
+              longitude={longitude}
+              onSelectLocation={(lat, lng) => {
+                setLatitude(lat);
+                setLongitude(lng);
+                setLocationError("");
+              }}
+              heightClass="h-64"
+            />
+          </div>
+
+          {/* Coordinates summary + Clear button */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-plum-100 bg-white px-3.5 py-2.5 text-xs">
+            {hasCoordinates ? (
+              <>
+                <span className="font-mono text-plum-800">
+                  Saved pin: {latitude}, {longitude}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearLocation}
+                  className="font-semibold text-red-600 hover:underline"
+                >
+                  Clear
+                </button>
+              </>
+            ) : (
+              <span className="text-plum-600">
+                No map pin set yet — your typed address will still be shown.
+              </span>
+            )}
+          </div>
+        </div>
+
         <div className="flex justify-end">
           <button
             type="submit"
@@ -331,4 +456,3 @@ export default function StorefrontCard({
     </div>
   );
 }
-

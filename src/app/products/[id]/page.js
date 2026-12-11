@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getCategoryInfo } from "@/lib/categories";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
+import ContactSellerButtons from "@/components/ContactSellerButtons";
 
 /**
  * Inner client component for /products/[id].
@@ -49,11 +50,11 @@ function ProductDetailContent() {
 
       setProduct(productData);
 
-      // Fetch the seller's store so we can link to /store/[slug]
+      // Fetch the seller's store (including phone & address) for contact & store link
       if (productData.store_id) {
         const { data: storeData } = await supabase
           .from("stores")
-          .select("id, name, slug, category, address")
+          .select("id, name, slug, category, address, phone")
           .eq("id", productData.store_id)
           .maybeSingle();
 
@@ -183,7 +184,7 @@ function ProductDetailContent() {
           )}
         </div>
 
-        {/* Product Details */}
+        {/* Product Details & Seller Contact */}
         <div className="flex flex-col">
           <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-plum-50 px-3 py-1 text-xs font-semibold text-plum-800">
             <span aria-hidden="true">{cat.emoji}</span>
@@ -207,30 +208,43 @@ function ProductDetailContent() {
             </p>
           </div>
 
-          {/* Seller's Store Link Card */}
+          {/* Seller's Store Card & Direct Contact Buttons */}
           {store && (
-            <div className="mt-auto pt-8">
-              <Link
-                href={`/store/${store.slug}`}
-                className="group flex items-center justify-between gap-4 rounded-2xl border border-plum-100 bg-plum-50/70 p-4 transition-all hover:border-coral-200 hover:bg-coral-50/50"
-              >
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-coral-600">
-                    Sold by
-                  </p>
-                  <p className="mt-0.5 text-base font-bold text-plum-900 group-hover:text-plum-700">
-                    {store.name}
-                  </p>
-                  <p className="mt-0.5 text-xs text-plum-700">
-                    {storeCat?.emoji} {storeCat?.label}
-                    {store.address ? ` • ${store.address}` : ""}
-                  </p>
-                </div>
+            <div className="mt-auto space-y-4 pt-8">
+              <div className="rounded-2xl border border-plum-100 bg-plum-50/70 p-4 space-y-4">
+                <Link
+                  href={`/store/${store.slug}`}
+                  className="group flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-coral-600">
+                      Sold by
+                    </p>
+                    <p className="mt-0.5 text-base font-bold text-plum-900 group-hover:text-plum-700">
+                      {store.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-plum-700">
+                      {storeCat?.emoji} {storeCat?.label}
+                    </p>
+                    {store.address && (
+                      <p className="mt-1 text-xs font-medium text-plum-800">
+                        📍 {store.address}
+                      </p>
+                    )}
+                  </div>
 
-                <span className="shrink-0 rounded-xl bg-plum-800 px-3.5 py-2 text-xs font-semibold text-white transition-colors group-hover:bg-coral-500">
-                  Visit store &rarr;
-                </span>
-              </Link>
+                  <span className="shrink-0 rounded-xl bg-plum-800 px-3.5 py-2 text-xs font-semibold text-white transition-colors group-hover:bg-coral-500">
+                    Visit store &rarr;
+                  </span>
+                </Link>
+
+                <div className="border-t border-plum-200/70 pt-3">
+                  <ContactSellerButtons
+                    phone={store.phone}
+                    whatsappMessage={`Hi ${store.name}, I'm interested in "${product.name}" (₹${product.price}) on HerMarket!`}
+                  />
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -254,4 +268,3 @@ export default function ProductDetailPage() {
     </Suspense>
   );
 }
-

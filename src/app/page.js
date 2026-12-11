@@ -1,25 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CATEGORIES, getCategoryInfo } from "@/lib/categories";
+import { formatDistance, haversineKm } from "@/lib/geo";
+import { useLocation } from "@/context/LocationContext";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import ProductCard from "@/components/ProductCard";
 
 /**
  * Public Home Page (/)
- * Fetches fresh arrivals and featured stores on the client so it stays
- * compatible with Next.js Cache Components.
+ * Shows "Near <label>" sections (category counts, "Fresh near you", "Stores near you")
+ * when a location is saved, or general Fresh Arrivals / Featured Stores otherwise.
  */
 export default function HomePage() {
   const router = useRouter();
+  const { location, radiusKm, openGate } = useLocation();
   const [searchTerm, setSearchTerm] = useState("");
 
   // Marketplace data state
-  const [products, setProducts] = useState([]);
-  const [stores, setStores] = useState([]);
-  const [storeMap, setStoreMap] = useState({});
+  const [allProducts, setAllProducts] = useState([]);
+  const [allStores, setAllStores] = useState([]);
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -29,18 +31,17 @@ export default function HomePage() {
     }
 
     try {
-      // Fetch latest 8 products and latest 6 stores in parallel
       const [productsRes, storesRes] = await Promise.all([
         supabase
           .from("products")
-          .select("id, store_id, name, price, category, image_url")
-          .order("id", { ascending: false })
-          .limit(8),
+          .select(
+            "id, store_id, name, price, category, image_url, stores(id, name, slug, latitude, longitude, address)"
+          )
+          .order("id", { ascending: false }),
         supabase
           .from("stores")
-          .select("id, name, slug, category, address")
-          .order("id", { ascending: false })
-          .limit(6),
+          .select("id, name, slug, category, address, latitude, longitude")
+          .order("id", { ascending: false }),
       ]);
 
       if (productsRes.error || storesRes.error) {
@@ -53,40 +54,8 @@ export default function HomePage() {
         return;
       }
 
-      const loadedProducts = productsRes.data || [];
-      const loadedStores = storesRes.data || [];
-
-      // Build a lookup map of storeId -> store object for product cards
-      const lookup = {};
-      for (const store of loadedStores) {
-        lookup[store.id] = store;
-      }
-
-      // Fetch names for any product stores not in the 6 featured stores
-      const missingStoreIds = [
-        ...new Set(
-          loadedProducts
-            .map((p) => p.store_id)
-            .filter((id) => id && !lookup[id])
-        ),
-      ];
-
-      if (missingStoreIds.length > 0) {
-        const { data: extraStores } = await supabase
-          .from("stores")
-          .select("id, name, slug")
-          .in("id", missingStoreIds);
-
-        if (extraStores) {
-          for (const store of extraStores) {
-            lookup[store.id] = store;
-          }
-        }
-      }
-
-      setProducts(loadedProducts);
-      setStores(loadedStores);
-      setStoreMap(lookup);
+      setAllProducts(productsRes.data || []);
+      setAllStores(storesRes.data || []);
       setErrorMessage("");
     } catch {
       setErrorMessage("Could not load marketplace items right now.");
@@ -98,6 +67,76 @@ export default function HomePage() {
   useEffect(() => {
     loadMarketplace();
   }, [loadMarketplace]);
+
+  // Compute nearby products, category counts, and nearby stores when a location is saved
+  const {
+    displayedProducts,
+    displayedStores,
+    nearbyCountByCategory,
+  } = useMemo(() => {
+    if (!location) {
+      return {
+        displayedProducts: allProducts.slice(0, 8).map((p) => ({
+          ...p,
+          _distanceKm: null,
+        })),
+        displayedStores: allStores.slice(0, 6).map((s) => ({
+          ...s,
+          _distanceKm: null,
+        })),
+        nearbyCountByCategory: null,
+      };
+    }
+
+    // 1. Products within radiusKm sorted nearest first
+    const nearbyProducts = allProducts
+      .map((product) => {
+        const store = product.stores;
+        const dist = haversineKm(
+          location.lat,
+          location.lng,
+          store?.latitude,
+          store?.longitude
+        );
+        return { ...product, _distanceKm: dist };
+      })
+      .filter(
+        (item) => item._distanceKm !== null && item._distanceKm <= radiusKm
+      )
+      .sort((a, b) => a._distanceKm - b._distanceKm);
+
+    // Count nearby products per category for the category tiles
+    const counts = {};
+    for (const cat of CATEGORIES) {
+      counts[cat.value] = 0;
+    }
+    for (const item of nearbyProducts) {
+      const key = item.category || "other";
+      counts[key] = (counts[key] || 0) + 1;
+    }
+
+    // 2. Stores within radiusKm sorted nearest first
+    const nearbyStores = allStores
+      .map((store) => {
+        const dist = haversineKm(
+          location.lat,
+          location.lng,
+          store.latitude,
+          store.longitude
+        );
+        return { ...store, _distanceKm: dist };
+      })
+      .filter(
+        (item) => item._distanceKm !== null && item._distanceKm <= radiusKm
+      )
+      .sort((a, b) => a._distanceKm - b._distanceKm);
+
+    return {
+      displayedProducts: nearbyProducts.slice(0, 8),
+      displayedStores: nearbyStores.slice(0, 6),
+      nearbyCountByCategory: counts,
+    };
+  }, [allProducts, allStores, location, radiusKm]);
 
   function handleSearchSubmit(event) {
     event.preventDefault();
@@ -158,13 +197,20 @@ export default function HomePage() {
               </button>
             </form>
 
-            {/* Two Hero CTAs */}
+            {/* Hero CTAs */}
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 href="/products"
                 className="rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-plum-900 shadow-sm transition-colors hover:bg-coral-50"
               >
                 Browse products
+              </Link>
+              <Link
+                href="/products?near=1"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600"
+              >
+                <span aria-hidden="true">📍</span>
+                <span>Find products near me</span>
               </Link>
               <Link
                 href="/register"
@@ -177,37 +223,60 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. Category Tiles Row */}
+      {/* 2. Category Tiles Row (with nearby counts when location is set) */}
       <section className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold text-plum-900">
-              Shop by Category
+              {location ? `Near ${location.label}` : "Shop by Category"}
             </h2>
             <p className="mt-1 text-sm text-plum-700">
-              Explore talents across food, fashion, and handmade crafts.
+              {location
+                ? `Explore categories within ${radiusKm} km of ${location.label}.`
+                : "Explore talents across food, fashion, and handmade crafts."}
             </p>
           </div>
+
+          {location && (
+            <button
+              type="button"
+              onClick={() => openGate("change")}
+              className="rounded-xl border border-plum-200 bg-white px-3.5 py-2 text-xs font-semibold text-plum-800 shadow-xs transition-colors hover:bg-plum-50"
+            >
+              Change location
+            </button>
+          )}
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-          {CATEGORIES.map((category) => (
-            <Link
-              key={category.value}
-              href={`/products?category=${category.value}`}
-              className="group flex flex-col items-center justify-center rounded-2xl border border-plum-100 bg-white p-5 text-center shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-coral-200 hover:bg-coral-50/40 hover:shadow-md"
-            >
-              <span
-                className="flex h-12 w-12 items-center justify-center rounded-2xl bg-plum-50 text-2xl transition-transform group-hover:scale-110"
-                aria-hidden="true"
+          {CATEGORIES.map((category) => {
+            const count = nearbyCountByCategory
+              ? nearbyCountByCategory[category.value] ?? 0
+              : null;
+
+            return (
+              <Link
+                key={category.value}
+                href={`/products?category=${category.value}`}
+                className="group flex flex-col items-center justify-center rounded-2xl border border-plum-100 bg-white p-5 text-center shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-coral-200 hover:bg-coral-50/40 hover:shadow-md"
               >
-                {category.emoji}
-              </span>
-              <span className="mt-3 text-sm font-semibold text-plum-900">
-                {category.label}
-              </span>
-            </Link>
-          ))}
+                <span
+                  className="flex h-12 w-12 items-center justify-center rounded-2xl bg-plum-50 text-2xl transition-transform group-hover:scale-110"
+                  aria-hidden="true"
+                >
+                  {category.emoji}
+                </span>
+                <span className="mt-3 text-sm font-semibold text-plum-900">
+                  {category.label}
+                </span>
+                {count !== null && (
+                  <span className="mt-1 rounded-full bg-coral-50 px-2.5 py-0.5 text-[11px] font-semibold text-coral-600">
+                    {loading ? "..." : `${count} nearby`}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </div>
       </section>
 
@@ -227,20 +296,24 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 3. Fresh Arrivals (Latest 8 Products) */}
+      {/* 3. Fresh Near You / Fresh Arrivals (up to 8 products) */}
       <section className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-bold text-plum-900">Fresh Arrivals</h2>
+            <h2 className="text-2xl font-bold text-plum-900">
+              {location ? "Fresh near you" : "Fresh Arrivals"}
+            </h2>
             <p className="mt-1 text-sm text-plum-700">
-              The newest creations listed by HerMarket sellers.
+              {location
+                ? `Closest creations within ${radiusKm} km of ${location.label}.`
+                : "The newest creations listed by HerMarket sellers."}
             </p>
           </div>
           <Link
             href="/products"
             className="text-sm font-semibold text-coral-600 hover:underline"
           >
-            View all products &rarr;
+            {location ? "View all nearby" : "View all products"} &rarr;
           </Link>
         </div>
 
@@ -260,27 +333,51 @@ export default function HomePage() {
               </div>
             ))}
           </div>
-        ) : !errorMessage && products.length === 0 ? (
+        ) : !errorMessage && displayedProducts.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-dashed border-plum-200 bg-white p-10 text-center">
             <p className="text-2xl" aria-hidden="true">
               🛍️
             </p>
             <h3 className="mt-2 text-base font-semibold text-plum-900">
-              No products listed yet
+              {location
+                ? `No products within ${radiusKm} km of ${location.label} yet`
+                : "No products listed yet"}
             </h3>
             <p className="mt-1 text-sm text-plum-700">
-              Be one of the first entrepreneurs to list your handmade creations!
+              {location
+                ? "You can browse all areas or pick a different locality."
+                : "Be one of the first entrepreneurs to list your handmade creations!"}
             </p>
-            <Link
-              href="/register"
-              className="mt-4 inline-block rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-coral-600"
-            >
-              Start selling
-            </Link>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              {location ? (
+                <>
+                  <Link
+                    href="/products?all=1"
+                    className="rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-coral-600"
+                  >
+                    Browse all products
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => openGate("change")}
+                    className="rounded-xl border border-plum-200 px-5 py-2.5 text-sm font-semibold text-plum-800 hover:bg-plum-50"
+                  >
+                    Change location
+                  </button>
+                </>
+              ) : (
+                <Link
+                  href="/register"
+                  className="inline-block rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-coral-600"
+                >
+                  Start selling
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product) => (
+            {displayedProducts.map((product) => (
               <ProductCard
                 key={product.id}
                 id={product.id}
@@ -288,19 +385,28 @@ export default function HomePage() {
                 name={product.name}
                 price={product.price}
                 category={product.category}
-                storeName={storeMap[product.store_id]?.name}
+                storeName={product.stores?.name}
+                distanceText={
+                  location && product._distanceKm !== null
+                    ? formatDistance(product._distanceKm)
+                    : ""
+                }
               />
             ))}
           </div>
         )}
       </section>
 
-      {/* 4. Featured Stores (Latest 6 Stores) */}
+      {/* 4. Stores Near You / Featured Stores (up to 6 stores) */}
       <section className="mx-auto max-w-6xl px-4 sm:px-6">
         <div>
-          <h2 className="text-2xl font-bold text-plum-900">Featured Stores</h2>
+          <h2 className="text-2xl font-bold text-plum-900">
+            {location ? "Stores near you" : "Featured Stores"}
+          </h2>
           <p className="mt-1 text-sm text-plum-700">
-            Meet talented women entrepreneurs running local storefronts.
+            {location
+              ? `Women-led home businesses within ${radiusKm} km of ${location.label}.`
+              : "Meet talented women entrepreneurs running local storefronts."}
           </p>
         </div>
 
@@ -317,23 +423,31 @@ export default function HomePage() {
               </div>
             ))}
           </div>
-        ) : !errorMessage && stores.length === 0 ? (
+        ) : !errorMessage && displayedStores.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-dashed border-plum-200 bg-white p-10 text-center">
             <p className="text-2xl" aria-hidden="true">
               🏪
             </p>
             <h3 className="mt-2 text-base font-semibold text-plum-900">
-              No storefronts yet
+              {location
+                ? `No storefronts within ${radiusKm} km of ${location.label} yet`
+                : "No storefronts yet"}
             </h3>
             <p className="mt-1 text-sm text-plum-700">
-              Featured local maker shops will appear here as soon as sellers
-              join.
+              {location
+                ? "Try another area or be the first seller to open a shop here!"
+                : "Featured local maker shops will appear here as soon as sellers join."}
             </p>
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {stores.map((store) => {
+            {displayedStores.map((store) => {
               const cat = getCategoryInfo(store.category);
+              const distText =
+                location && store._distanceKm !== null
+                  ? formatDistance(store._distanceKm)
+                  : "";
+
               return (
                 <Link
                   key={store.id}
@@ -341,10 +455,19 @@ export default function HomePage() {
                   className="group flex flex-col justify-between rounded-2xl border border-plum-100 bg-white p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-coral-200 hover:shadow-lg"
                 >
                   <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-plum-50 px-3 py-1 text-xs font-medium text-plum-800">
-                      <span aria-hidden="true">{cat.emoji}</span>
-                      <span>{cat.label}</span>
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-plum-50 px-3 py-1 text-xs font-medium text-plum-800">
+                        <span aria-hidden="true">{cat.emoji}</span>
+                        <span>{cat.label}</span>
+                      </span>
+
+                      {distText && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-coral-50 px-2.5 py-1 text-xs font-semibold text-coral-600">
+                          📍 {distText}
+                        </span>
+                      )}
+                    </div>
+
                     <h3 className="mt-3 text-lg font-bold text-plum-900 group-hover:text-plum-700">
                       {store.name}
                     </h3>

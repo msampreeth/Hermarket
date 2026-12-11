@@ -12,6 +12,7 @@ import { getCategoryInfo } from "@/lib/categories";
  * - price: Price in Indian Rupees (₹)
  * - category: Category key (e.g., "bakery", "crafts")
  * - storeName: Seller's store name
+ * - distanceText: Optional formatted distance string (e.g., "850 m away")
  */
 export default function ProductCard({
   id,
@@ -20,6 +21,7 @@ export default function ProductCard({
   price,
   category,
   storeName,
+  distanceText,
 }) {
   const cat = getCategoryInfo(category);
 
@@ -49,6 +51,14 @@ export default function ProductCard({
           <span aria-hidden="true">{cat.emoji}</span>
           <span>{cat.label}</span>
         </span>
+
+        {/* Distance badge when "Near me" is active */}
+        {distanceText && (
+          <span className="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full bg-plum-900/90 px-2.5 py-1 text-xs font-semibold text-white shadow-xs backdrop-blur-xs">
+            <span aria-hidden="true">📍</span>
+            <span>{distanceText}</span>
+          </span>
+        )}
       </div>
 
       {/* Product details */}

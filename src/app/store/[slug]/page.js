@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import { getCategoryInfo } from "@/lib/categories";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import ProductCard from "@/components/ProductCard";
+import LeafletMap from "@/components/LeafletMap";
+import ContactSellerButtons from "@/components/ContactSellerButtons";
 
 /**
  * Inner client component for /store/[slug].
@@ -165,6 +167,17 @@ function StorefrontContent() {
   }
 
   const cat = getCategoryInfo(store.category);
+  const hasCoordinates =
+    store.latitude !== null &&
+    store.latitude !== undefined &&
+    store.longitude !== null &&
+    store.longitude !== undefined &&
+    !Number.isNaN(Number(store.latitude)) &&
+    !Number.isNaN(Number(store.longitude));
+
+  const directionsUrl = hasCoordinates
+    ? `https://www.google.com/maps/dir/?api=1&destination=${store.latitude},${store.longitude}`
+    : "";
 
   return (
     <section className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-12">
@@ -190,6 +203,63 @@ function StorefrontContent() {
             <span aria-hidden="true">📍</span>
             <span>{store.address}</span>
           </p>
+        )}
+      </div>
+
+      {/* Contact Seller + Store Location Grid */}
+      <div
+        className={`grid grid-cols-1 gap-6 ${
+          hasCoordinates ? "lg:grid-cols-2" : ""
+        }`}
+      >
+        {/* Contact Seller Card */}
+        <div className="flex flex-col justify-between rounded-2xl border border-plum-100 bg-white p-6 shadow-sm">
+          <div>
+            <h2 className="text-lg font-bold text-plum-900">Contact seller</h2>
+            <p className="mt-1 text-sm text-plum-700">
+              Reach out directly to {store.name} for custom orders, prices, or
+              pickup details.
+            </p>
+            {store.address && (
+              <p className="mt-3 text-sm text-plum-800">
+                <span className="font-semibold">Address:</span> {store.address}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-5">
+            <ContactSellerButtons
+              phone={store.phone}
+              whatsappMessage={`Hi ${store.name}, I found your store on HerMarket and would like to know more about your products!`}
+            />
+          </div>
+        </div>
+
+        {/* Store Map Card (hidden when no coordinates exist) */}
+        {hasCoordinates && (
+          <div className="space-y-3 rounded-2xl border border-plum-100 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-plum-900">
+                Store location
+              </h2>
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-coral-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-coral-600"
+              >
+                <span aria-hidden="true">🧭</span>
+                <span>Get directions</span>
+              </a>
+            </div>
+
+            <LeafletMap
+              latitude={Number(store.latitude)}
+              longitude={Number(store.longitude)}
+              popupText={store.name}
+              heightClass="h-56"
+            />
+          </div>
         )}
       </div>
 
