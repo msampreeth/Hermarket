@@ -38,11 +38,11 @@ function LocationGateContent() {
     skipGate,
   } = useLocation();
 
-  // Only show on public marketplace routes; never block auth or dashboard pages
+  // Never auto-open the gate on auth or dashboard pages;
+  // only allow explicit opening via openGate() on public pages or customer dashboard
+  const isAuthPage = pathname === "/login" || pathname === "/register";
   const isAuthOrDashboard =
-    pathname === "/login" ||
-    pathname === "/register" ||
-    pathname?.startsWith("/dashboard");
+    isAuthPage || pathname?.startsWith("/dashboard");
   const isPublicGatePage =
     pathname === "/" ||
     pathname === "/products" ||
@@ -50,8 +50,9 @@ function LocationGateContent() {
     pathname?.startsWith("/store/");
 
   const shouldShow =
-    !isAuthOrDashboard &&
-    (isGateOpen || (ready && isPublicGatePage && !location && !hasSkipped));
+    !isAuthPage &&
+    (isGateOpen ||
+      (!isAuthOrDashboard && ready && isPublicGatePage && !location && !hasSkipped));
 
   const isChangeMode = gateMode === "change" || Boolean(location);
   const canDismiss = Boolean(location || hasSkipped || gateMode === "change");

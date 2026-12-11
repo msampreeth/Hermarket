@@ -1,6 +1,6 @@
 /**
- * Original HerMarket brand mark: a rounded plum shopping bag with a soft coral heart,
- * paired with the "HerMarket" wordmark.
+ * HerMarket brand mark (Concept 2): a rounded plum tile with a coral scalloped
+ * storefront awning and heart, paired with the "HerMarket" wordmark.
  *
  * Props:
  * - variant: "light" (default, for light backgrounds like Navbar) or "dark" (for plum Footer)
@@ -11,35 +11,32 @@ export default function Logo({ variant = "light", showText = true }) {
 
   return (
     <span className="inline-flex items-center gap-2.5">
-      {/* Original SVG shopping bag + coral heart mark */}
+      {/* Concept 2: Storefront Awning + Heart SVG mark */}
       <svg
         width="36"
         height="36"
-        viewBox="0 0 40 40"
+        viewBox="0 0 48 48"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
         className="h-9 w-9 shrink-0 drop-shadow-xs"
       >
-        {/* Rounded plum badge */}
         <rect
-          width="40"
-          height="40"
-          rx="11"
+          width="48"
+          height="48"
+          rx="14"
           fill={isDarkBg ? "#632b50" : "#4c1d3d"}
         />
-        {/* Bag handle */}
+        {/* Storefront body */}
+        <rect x="11" y="20" width="26" height="18" rx="3.5" fill="#fffaf8" />
+        {/* Coral scalloped awning */}
         <path
-          d="M15 15V12.5C15 9.74 17.24 7.5 20 7.5C22.76 7.5 25 9.74 25 12.5V15"
-          stroke="#ffd0c7"
-          strokeWidth="2.4"
-          strokeLinecap="round"
+          d="M9 18L12.5 10.5H35.5L39 18C39 20.2 37.2 21.8 35 21.8C32.8 21.8 31 20.2 31 18C31 20.2 29.2 21.8 27 21.8C24.8 21.8 23 20.2 23 18C23 20.2 21.2 21.8 19 21.8C16.8 21.8 15 20.2 15 18C15 20.2 13.2 21.8 11 21.8C9.8 21.8 9 20.2 9 18Z"
+          fill="#e86852"
         />
-        {/* Shopping bag body */}
-        <rect x="9.5" y="14" width="21" height="18" rx="4.5" fill="#fffaf8" />
-        {/* Coral heart accent */}
+        {/* Heart inside storefront */}
         <path
-          d="M20 28.2C20 28.2 14.2 24.45 14.2 20.6C14.2 18.8 15.65 17.4 17.4 17.4C18.52 17.4 19.48 17.98 20 18.86C20.52 17.98 21.48 17.4 22.6 17.4C24.35 17.4 25.8 18.8 25.8 20.6C25.8 24.45 20 28.2 20 28.2Z"
+          d="M24 34.5C24 34.5 18.2 30.8 18.2 27.1C18.2 25.3 19.6 24 21.3 24C22.4 24 23.4 24.6 24 25.5C24.6 24.6 25.6 24 26.7 24C28.4 24 29.8 25.3 29.8 27.1C29.8 30.8 24 34.5 24 34.5Z"
           fill="#e86852"
         />
       </svg>
@@ -59,4 +56,3 @@ export default function Logo({ variant = "light", showText = true }) {
     </span>
   );
 }
-

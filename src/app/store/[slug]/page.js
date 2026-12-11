@@ -2,8 +2,9 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { getCategoryInfo } from "@/lib/categories";
+import { useAuth } from "@/context/AuthContext";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import ProductCard from "@/components/ProductCard";
 import LeafletMap from "@/components/LeafletMap";
@@ -15,12 +16,19 @@ import ContactSellerButtons from "@/components/ContactSellerButtons";
  */
 function StorefrontContent() {
   const params = useParams();
+  const router = useRouter();
   const slug = params?.slug;
+  const { user, profile, loading: authLoading } = useAuth();
 
   const [store, setStore] = useState(null);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [errorMessage, setErrorMessage] = useState("");
+
+  // Favorite ("Save store") state
+  const [isSaved, setIsSaved] = useState(false);
+  const [savingFavorite, setSavingFavorite] = useState(false);
+  const [favoriteError, setFavoriteError] = useState("");
 
   const loadStorefront = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase || !slug) {
@@ -79,6 +87,84 @@ function StorefrontContent() {
   useEffect(() => {
     loadStorefront();
   }, [loadStorefront]);
+
+  // Check if this store is already in the signed-in customer's favorites
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !store?.id || !user?.id) {
+      return;
+    }
+    if (profile?.role && profile.role !== "customer") {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function checkFavorite() {
+      const { data, error } = await supabase
+        .from("favorites")
+        .select("store_id")
+        .eq("user_id", user.id)
+        .eq("store_id", store.id)
+        .maybeSingle();
+
+      if (cancelled || error) return;
+      setIsSaved(Boolean(data));
+    }
+
+    checkFavorite();
+    return () => {
+      cancelled = true;
+    };
+  }, [store?.id, user?.id, profile?.role]);
+
+  async function handleToggleFavorite() {
+    setFavoriteError("");
+
+    // Logged-out visitors are sent to /login
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+
+    if (!supabase || !store?.id || profile?.role !== "customer") {
+      return;
+    }
+
+    setSavingFavorite(true);
+
+    try {
+      if (isSaved) {
+        const { error } = await supabase
+          .from("favorites")
+          .delete()
+          .eq("user_id", user.id)
+          .eq("store_id", store.id);
+
+        if (error) {
+          setFavoriteError(error.message || "Could not remove saved store.");
+          setSavingFavorite(false);
+          return;
+        }
+        setIsSaved(false);
+      } else {
+        const { error } = await supabase.from("favorites").insert({
+          user_id: user.id,
+          store_id: store.id,
+        });
+
+        if (error) {
+          setFavoriteError(error.message || "Could not save this store.");
+          setSavingFavorite(false);
+          return;
+        }
+        setIsSaved(true);
+      }
+    } catch {
+      setFavoriteError("Something went wrong. Please try again.");
+    } finally {
+      setSavingFavorite(false);
+    }
+  }
 
   function handleRetry() {
     setLoading(true);
@@ -179,18 +265,70 @@ function StorefrontContent() {
     ? `https://www.google.com/maps/dir/?api=1&destination=${store.latitude},${store.longitude}`
     : "";
 
+  const showSaveButton = !authLoading && (!user || profile?.role === "customer");
+
   return (
     <section className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-12">
       {/* Storefront Header Banner */}
       <div className="rounded-3xl bg-gradient-to-br from-plum-900 via-plum-800 to-plum-700 p-6 text-white shadow-md sm:p-10">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-500/20 px-3.5 py-1 text-xs font-semibold uppercase tracking-wide text-coral-200">
-          <span aria-hidden="true">{cat.emoji}</span>
-          <span>{cat.label}</span>
-        </span>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-500/20 px-3.5 py-1 text-xs font-semibold uppercase tracking-wide text-coral-200">
+              <span aria-hidden="true">{cat.emoji}</span>
+              <span>{cat.label}</span>
+            </span>
 
-        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-          {store.name}
-        </h1>
+            <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+              {store.name}
+            </h1>
+          </div>
+
+          {/* Heart Save Store button for customers & logged-out visitors */}
+          {showSaveButton && (
+            <button
+              type="button"
+              onClick={handleToggleFavorite}
+              disabled={savingFavorite}
+              aria-pressed={isSaved}
+              className={`inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors disabled:opacity-60 ${
+                isSaved
+                  ? "bg-coral-500 text-white hover:bg-coral-600"
+                  : "border border-white/25 bg-white/15 text-white hover:bg-white/25"
+              }`}
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill={isSaved ? "currentColor" : "none"}
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                />
+              </svg>
+              <span>
+                {savingFavorite
+                  ? "Saving..."
+                  : isSaved
+                    ? "Saved"
+                    : "Save store"}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {favoriteError && (
+          <p
+            role="alert"
+            className="mt-3 rounded-xl bg-red-500/20 px-3.5 py-2 text-xs text-red-100"
+          >
+            {favoriteError}
+          </p>
+        )}
 
         {store.description && (
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-plum-100 sm:text-base">
