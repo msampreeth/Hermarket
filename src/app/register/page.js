@@ -5,15 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 /**
  * Registration page (/register)
- * Creates a new Supabase Auth user with full_name, phone, and role metadata,
- * waits for the database trigger to create the profile row, then redirects by role.
+ * Creates a new Supabase Auth user with full_name, phone, role, and preferred_language,
+ * waits for the database trigger to create the profile row, saves preferred_language,
+ * and redirects by role.
  */
 export default function RegisterPage() {
   const router = useRouter();
   const { user, profile, loading: authLoading, refreshProfile } = useAuth();
+  const { language, t } = useLanguage();
 
   // Form field state
   const [fullName, setFullName] = useState("");
@@ -30,20 +33,20 @@ export default function RegisterPage() {
   // Validate form inputs before calling Supabase
   function validateForm() {
     if (!fullName.trim()) {
-      return "Please enter your full name.";
+      return t("auth.errInvalidName");
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      return "Please enter a valid email address.";
+      return t("auth.errInvalidEmail");
     }
     if (password.length < 6) {
-      return "Password must be at least 6 characters long.";
+      return t("auth.errShortPassword");
     }
     const digitsOnly = phone.replace(/\D/g, "");
     if (digitsOnly.length < 7) {
-      return "Please enter a valid phone number.";
+      return t("auth.errInvalidPhone");
     }
     if (role !== "seller" && role !== "customer") {
-      return "Please choose whether you are a customer or a seller.";
+      return t("auth.errInvalidRole");
     }
     return "";
   }
@@ -54,9 +57,7 @@ export default function RegisterPage() {
     setSuccessMessage("");
 
     if (!isSupabaseConfigured || !supabase) {
-      setErrorMessage(
-        "Supabase is not configured yet. Please add your keys to .env.local first."
-      );
+      setErrorMessage(t("auth.supabaseMissingBanner"));
       return;
     }
 
@@ -78,21 +79,20 @@ export default function RegisterPage() {
             full_name: fullName.trim(),
             phone: phone.trim(),
             role,
+            preferred_language: language,
           },
         },
       });
 
       if (error) {
-        setErrorMessage(error.message || "Could not create your account.");
+        setErrorMessage(error.message || t("auth.errSignUpGeneric"));
         setSubmitting(false);
         return;
       }
 
       // If email confirmation is turned on in Supabase, session will be null
       if (!data?.session || !data?.user) {
-        setSuccessMessage(
-          "Account created! Please check your email to confirm your address, then log in."
-        );
+        setSuccessMessage(t("auth.confirmEmailSent"));
         setSubmitting(false);
         return;
       }
@@ -103,12 +103,22 @@ export default function RegisterPage() {
         delayMs: 500,
       });
 
+      // Ensure preferred_language is saved to profiles table
+      try {
+        await supabase
+          .from("profiles")
+          .update({ preferred_language: language })
+          .eq("id", data.user.id);
+      } catch {
+        // Ignore non-blocking error
+      }
+
       const targetRole = loadedProfile?.role || role;
       router.push(
         targetRole === "seller" ? "/dashboard/seller" : "/dashboard/customer"
       );
     } catch {
-      setErrorMessage("Something went wrong. Please try again.");
+      setErrorMessage(t("common.somethingWrong"));
       setSubmitting(false);
     }
   }
@@ -118,7 +128,7 @@ export default function RegisterPage() {
     return (
       <section className="mx-auto max-w-md px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-plum-100 bg-white p-8 text-center shadow-sm">
-          <p className="text-sm text-plum-700">Checking your session...</p>
+          <p className="text-sm text-plum-700">{t("auth.checkingSession")}</p>
         </div>
       </section>
     );
@@ -134,16 +144,16 @@ export default function RegisterPage() {
       <section className="mx-auto max-w-md px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-plum-100 bg-white p-8 text-center shadow-sm">
           <h1 className="text-2xl font-bold text-plum-900">
-            You are already signed in
+            {t("auth.alreadySignedIn")}
           </h1>
           <p className="mt-2 text-sm text-plum-700">
-            Head to your dashboard to continue.
+            {t("auth.alreadySignedInSub")}
           </p>
           <Link
             href={dashboardHref}
             className="mt-6 inline-block rounded-xl bg-plum-800 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-plum-700"
           >
-            Go to Dashboard
+            {t("auth.goToDashboard")}
           </Link>
         </div>
       </section>
@@ -154,17 +164,16 @@ export default function RegisterPage() {
     <section className="mx-auto max-w-lg px-4 py-10 sm:px-6 sm:py-12">
       <div className="rounded-2xl border border-plum-100 bg-white p-6 shadow-sm sm:p-8">
         <h1 className="text-2xl font-bold text-plum-900 sm:text-3xl">
-          Join HerMarket
+          {t("auth.joinTitle")}
         </h1>
         <p className="mt-1.5 text-sm text-plum-700">
-          Create an account to shop local creations or open your own storefront.
+          {t("auth.registerSubtitle")}
         </p>
 
         {/* Friendly notice when Supabase env keys are missing */}
         {!isSupabaseConfigured && (
           <div className="mt-4 rounded-xl border border-coral-200 bg-coral-50 p-4 text-sm text-plum-900">
-            Supabase keys are missing in <code className="font-mono">.env.local</code>.
-            Registration will work once your project keys are added.
+            {t("auth.supabaseMissingBanner")}
           </div>
         )}
 
@@ -186,7 +195,7 @@ export default function RegisterPage() {
               href="/login"
               className="mt-2 inline-block font-semibold text-coral-600 hover:underline"
             >
-              Go to Login &rarr;
+              {t("auth.goToLogin")} &rarr;
             </Link>
           </div>
         )}
@@ -198,14 +207,14 @@ export default function RegisterPage() {
               htmlFor="fullName"
               className="block text-sm font-medium text-plum-900"
             >
-              Full Name
+              {t("auth.fullNameLabel")}
             </label>
             <input
               id="fullName"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g. Ananya Rao"
+              placeholder={t("auth.fullNamePlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -217,14 +226,14 @@ export default function RegisterPage() {
               htmlFor="email"
               className="block text-sm font-medium text-plum-900"
             >
-              Email
+              {t("auth.emailLabel")}
             </label>
             <input
               id="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder={t("auth.emailPlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -236,14 +245,14 @@ export default function RegisterPage() {
               htmlFor="password"
               className="block text-sm font-medium text-plum-900"
             >
-              Password
+              {t("auth.passwordLabel")}
             </label>
             <input
               id="password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 6 characters"
+              placeholder={t("auth.passwordMinPlaceholder")}
               minLength={6}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
@@ -256,14 +265,14 @@ export default function RegisterPage() {
               htmlFor="phone"
               className="block text-sm font-medium text-plum-900"
             >
-              Phone Number
+              {t("auth.phoneLabel")}
             </label>
             <input
               id="phone"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 9876543210"
+              placeholder={t("auth.phonePlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -272,7 +281,7 @@ export default function RegisterPage() {
           {/* Role choice: Customer vs Seller */}
           <div>
             <span className="block text-sm font-medium text-plum-900">
-              I want to join as a
+              {t("auth.roleQuestion")}
             </span>
             <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label
@@ -290,9 +299,11 @@ export default function RegisterPage() {
                   onChange={(e) => setRole(e.target.value)}
                   className="sr-only"
                 />
-                <p className="text-sm font-semibold text-plum-900">Customer</p>
+                <p className="text-sm font-semibold text-plum-900">
+                  {t("auth.customerLabel")}
+                </p>
                 <p className="mt-0.5 text-xs text-plum-700">
-                  Discover and shop local makers
+                  {t("auth.customerSub")}
                 </p>
               </label>
 
@@ -311,9 +322,11 @@ export default function RegisterPage() {
                   onChange={(e) => setRole(e.target.value)}
                   className="sr-only"
                 />
-                <p className="text-sm font-semibold text-plum-900">Seller</p>
+                <p className="text-sm font-semibold text-plum-900">
+                  {t("auth.sellerLabel")}
+                </p>
                 <p className="mt-0.5 text-xs text-plum-700">
-                  Sell baked goods, crafts &amp; more
+                  {t("auth.sellerSub")}
                 </p>
               </label>
             </div>
@@ -325,17 +338,19 @@ export default function RegisterPage() {
             disabled={submitting || !isSupabaseConfigured}
             className="w-full rounded-xl bg-coral-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {submitting ? "Creating account..." : "Create Account"}
+            {submitting
+              ? t("auth.creatingAccount")
+              : t("auth.createAccountButton")}
           </button>
         </form>
 
         <p className="mt-5 text-center text-sm text-plum-700">
-          Already have an account?{" "}
+          {t("auth.alreadyHaveAccount")}{" "}
           <Link
             href="/login"
             className="font-semibold text-plum-800 hover:text-coral-600 hover:underline"
           >
-            Login here
+            {t("auth.loginHere")}
           </Link>
         </p>
       </div>

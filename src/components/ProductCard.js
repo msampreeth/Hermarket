@@ -1,18 +1,15 @@
+"use client";
+
 import Link from "next/link";
 import { getCategoryInfo } from "@/lib/categories";
+import { useLanguage } from "@/context/LanguageContext";
 
 /**
  * Reusable marketplace product card.
  * Clicking the card opens `/products/[id]`.
  *
- * Props:
- * - id: Product ID used for linking to /products/[id]
- * - image: Product photo URL (optional; renders a warm fallback placeholder)
- * - name: Product title
- * - price: Price in Indian Rupees (₹)
- * - category: Category key (e.g., "bakery", "crafts")
- * - storeName: Seller's store name
- * - distanceText: Optional formatted distance string (e.g., "850 m away")
+ * Product names and store names stay exactly as entered by the seller;
+ * UI labels and categories use t().
  */
 export default function ProductCard({
   id,
@@ -23,6 +20,7 @@ export default function ProductCard({
   storeName,
   distanceText,
 }) {
+  const { t } = useLanguage();
   const cat = getCategoryInfo(category);
 
   const cardContent = (
@@ -32,7 +30,7 @@ export default function ProductCard({
         {image ? (
           <img
             src={image}
-            alt={name || "Product photo"}
+            alt={name || t("products.untitledProduct")}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
@@ -41,18 +39,18 @@ export default function ProductCard({
               {cat.emoji}
             </span>
             <span className="text-xs font-medium text-plum-600">
-              Handmade item
+              {t("products.handmadeItem")}
             </span>
           </div>
         )}
 
         {/* Category badge */}
-        <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-medium text-plum-900 shadow-xs backdrop-blur-xs">
+        <span className="absolute top-3 left-3 inline-flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-medium text-plum-900 shadow-xs backdrop-blur-xs">
           <span aria-hidden="true">{cat.emoji}</span>
-          <span>{cat.label}</span>
+          <span className="truncate">{t(`categories.${cat.value}`)}</span>
         </span>
 
-        {/* Distance badge when "Near me" is active */}
+        {/* Distance badge when nearby mode is active */}
         {distanceText && (
           <span className="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full bg-plum-900/90 px-2.5 py-1 text-xs font-semibold text-white shadow-xs backdrop-blur-xs">
             <span aria-hidden="true">📍</span>
@@ -64,19 +62,19 @@ export default function ProductCard({
       {/* Product details */}
       <div className="flex flex-1 flex-col p-4">
         <p className="truncate text-xs font-semibold uppercase tracking-wide text-coral-600">
-          {storeName || "Local Maker"}
+          {storeName || t("products.localMaker")}
         </p>
 
-        <h3 className="mt-1 line-clamp-2 text-base font-semibold text-plum-900 transition-colors group-hover:text-plum-700">
-          {name || "Untitled Product"}
+        <h3 className="mt-1 line-clamp-2 break-words text-base font-semibold text-plum-900 transition-colors group-hover:text-plum-700">
+          {name || t("products.untitledProduct")}
         </h3>
 
-        <div className="mt-auto flex items-center justify-between pt-3">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
           <p className="text-lg font-bold text-plum-800">
             ₹{Number(price ?? 0).toLocaleString("en-IN")}
           </p>
-          <span className="text-xs font-medium text-plum-600 transition-transform group-hover:translate-x-0.5 group-hover:text-coral-600">
-            View &rarr;
+          <span className="shrink-0 text-xs font-medium text-plum-600 transition-transform group-hover:translate-x-0.5 group-hover:text-coral-600">
+            {t("products.viewArrow")} &rarr;
           </span>
         </div>
       </div>

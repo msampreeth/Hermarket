@@ -3,10 +3,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useLanguage } from "@/context/LanguageContext";
 import { useLocation } from "@/context/LocationContext";
 import {
   formatNominatimLabel,
   getCurrentPosition,
+  getGeoErrorMessage,
   haversineKm,
   reverseGeocodeLabel,
 } from "@/lib/geo";
@@ -14,17 +16,48 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 
 // Popular Bengaluru neighbourhoods as instant one-tap fallbacks
 const POPULAR_AREAS = [
-  { label: "Indiranagar, Bengaluru", short: "Indiranagar", lat: 12.9784, lng: 77.6408 },
-  { label: "Koramangala, Bengaluru", short: "Koramangala", lat: 12.9352, lng: 77.6245 },
-  { label: "Jayanagar, Bengaluru", short: "Jayanagar", lat: 12.9308, lng: 77.5838 },
-  { label: "Whitefield, Bengaluru", short: "Whitefield", lat: 12.9698, lng: 77.75 },
-  { label: "HSR Layout, Bengaluru", short: "HSR Layout", lat: 12.9121, lng: 77.6446 },
-  { label: "Malleshwaram, Bengaluru", short: "Malleshwaram", lat: 13.0031, lng: 77.5643 },
+  {
+    key: "areaIndiranagar",
+    label: "Indiranagar, Bengaluru",
+    lat: 12.9784,
+    lng: 77.6408,
+  },
+  {
+    key: "areaKoramangala",
+    label: "Koramangala, Bengaluru",
+    lat: 12.9352,
+    lng: 77.6245,
+  },
+  {
+    key: "areaJayanagar",
+    label: "Jayanagar, Bengaluru",
+    lat: 12.9308,
+    lng: 77.5838,
+  },
+  {
+    key: "areaWhitefield",
+    label: "Whitefield, Bengaluru",
+    lat: 12.9698,
+    lng: 77.75,
+  },
+  {
+    key: "areaHsrLayout",
+    label: "HSR Layout, Bengaluru",
+    lat: 12.9121,
+    lng: 77.6446,
+  },
+  {
+    key: "areaMalleshwaram",
+    label: "Malleshwaram, Bengaluru",
+    lat: 13.0031,
+    lng: 77.5643,
+  },
 ];
 
 function LocationGateContent() {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useLanguage();
   const {
     location,
     radiusKm,
@@ -143,9 +176,7 @@ function LocationGateContent() {
       } catch (err) {
         if (err?.name === "AbortError") return;
         setSearchResults([]);
-        setSearchError(
-          "Could not search areas right now. Please try a popular area below."
-        );
+        setSearchError(t("location.errSearchAreas"));
       } finally {
         setSearching(false);
       }
@@ -155,7 +186,7 @@ function LocationGateContent() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchQuery, shouldShow]);
+  }, [searchQuery, shouldShow, t]);
 
   function handleSkip() {
     if (closeTimerRef.current) {
@@ -195,7 +226,11 @@ function LocationGateContent() {
 
     try {
       const pos = await getCurrentPosition();
-      const label = await reverseGeocodeLabel(pos.lat, pos.lng);
+      const label = await reverseGeocodeLabel(
+        pos.lat,
+        pos.lng,
+        t("location.yourCurrentArea")
+      );
 
       selectCandidate({
         lat: Number(pos.lat.toFixed(6)),
@@ -203,10 +238,7 @@ function LocationGateContent() {
         label,
       });
     } catch (err) {
-      setGpsError(
-        err?.message ||
-          "Could not detect your location. Please search your area below."
-      );
+      setGpsError(getGeoErrorMessage(err, t));
     } finally {
       setLocating(false);
     }
@@ -280,14 +312,14 @@ function LocationGateContent() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-plum-100 bg-white p-6 shadow-2xl sm:p-8"
+        className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-plum-100 bg-white p-5 shadow-2xl sm:p-8"
       >
         {/* Close (X) button whenever the modal can be dismissed */}
         {canDismiss && (
           <button
             type="button"
             onClick={resetAndClose}
-            aria-label="Close location picker"
+            aria-label={t("common.close")}
             className="absolute top-4 right-4 rounded-xl p-2 text-plum-600 transition-colors hover:bg-plum-50 hover:text-plum-900"
           >
             <svg
@@ -313,24 +345,29 @@ function LocationGateContent() {
               {isChangeMode && location ? (
                 <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-plum-200 bg-plum-50 px-3 py-1 text-xs font-semibold text-plum-800">
                   <span aria-hidden="true">📍</span>
-                  <span className="truncate">Current: {location.label}</span>
+                  <span className="truncate">
+                    {t("location.currentLocationBadge", {
+                      label: location.label,
+                    })}
+                  </span>
                 </div>
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-50 px-3 py-1 text-xs font-semibold text-coral-600">
-                  <span aria-hidden="true">📍</span> Set your neighbourhood
+                  <span aria-hidden="true">📍</span>{" "}
+                  {t("location.setNeighbourhood")}
                 </span>
               )}
 
               <h2
                 id="location-gate-title"
-                className="mt-3 text-2xl font-bold tracking-tight text-plum-900"
+                className="mt-3 text-xl font-bold tracking-tight text-plum-900 sm:text-2xl"
               >
                 {isChangeMode
-                  ? "Change your location"
-                  : "Where should we show products from?"}
+                  ? t("location.changeYourLocation")
+                  : t("location.whereProductsFrom")}
               </h2>
               <p className="mt-1 text-sm text-plum-700">
-                Find home businesses near you
+                {t("location.findNearYou")}
               </p>
             </div>
 
@@ -339,13 +376,13 @@ function LocationGateContent() {
               type="button"
               onClick={handleUseCurrentLocation}
               disabled={locating}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-coral-500 px-5 py-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-coral-600 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-coral-500 px-5 py-3.5 text-center text-sm font-bold text-white shadow-md transition-colors hover:bg-coral-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span aria-hidden="true">🎯</span>
               <span>
                 {locating
-                  ? "Detecting your location..."
-                  : "Use my current location"}
+                  ? t("location.detectingLocation")
+                  : t("location.useCurrentLocation")}
               </span>
             </button>
 
@@ -360,8 +397,8 @@ function LocationGateContent() {
 
             <div className="relative flex items-center py-1">
               <div className="grow border-t border-plum-100" />
-              <span className="mx-3 text-xs font-medium uppercase tracking-wide text-plum-500">
-                or search area
+              <span className="mx-3 text-center text-xs font-medium uppercase tracking-wide text-plum-500">
+                {t("location.orSearchArea")}
               </span>
               <div className="grow border-t border-plum-100" />
             </div>
@@ -369,19 +406,21 @@ function LocationGateContent() {
             {/* (b) Search area / locality / pincode */}
             <div>
               <label htmlFor="location-search-input" className="sr-only">
-                Search your area, locality or pincode
+                {t("location.searchPlaceholder")}
               </label>
               <input
                 id="location-search-input"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search your area, locality or pincode"
+                placeholder={t("location.searchPlaceholder")}
                 className="w-full rounded-xl border border-plum-200 px-4 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
               />
 
               {searching && (
-                <p className="mt-2 text-xs text-plum-600">Searching areas...</p>
+                <p className="mt-2 text-xs text-plum-600">
+                  {t("location.searchingAreas")}
+                </p>
               )}
 
               {searchError && (
@@ -393,15 +432,17 @@ function LocationGateContent() {
                 trimmedQuery.length >= 2 &&
                 visibleSearchResults.length === 0 && (
                   <p className="mt-2 text-xs text-plum-600">
-                    No matching areas found. Try another locality or pick one
-                    below.
+                    {t("location.noMatchingAreas")}
                   </p>
                 )}
 
               {visibleSearchResults.length > 0 && (
                 <ul className="mt-2 max-h-48 divide-y divide-plum-100 overflow-y-auto rounded-xl border border-plum-200 bg-plum-50/40">
                   {visibleSearchResults.map((item) => {
-                    const shortLabel = formatNominatimLabel(item, item.name);
+                    const shortLabel = formatNominatimLabel(
+                      item,
+                      item.name || t("location.yourCurrentArea")
+                    );
                     return (
                       <li key={item.place_id}>
                         <button
@@ -432,12 +473,12 @@ function LocationGateContent() {
             {/* (c) Popular Bengaluru area chips */}
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-plum-600">
-                Popular areas in Bengaluru
+                {t("location.popularBengaluru")}
               </p>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {POPULAR_AREAS.map((area) => (
                   <button
-                    key={area.short}
+                    key={area.key}
                     type="button"
                     onClick={() =>
                       selectCandidate({
@@ -448,7 +489,7 @@ function LocationGateContent() {
                     }
                     className="rounded-full border border-plum-200 bg-plum-50/70 px-3.5 py-1.5 text-xs font-semibold text-plum-800 transition-colors hover:border-coral-300 hover:bg-coral-50 hover:text-coral-600"
                   >
-                    {area.short}
+                    {t(`location.${area.key}`)}
                   </button>
                 ))}
               </div>
@@ -463,7 +504,7 @@ function LocationGateContent() {
                     onClick={resetAndClose}
                     className="rounded-xl border border-plum-200 px-5 py-2 text-xs font-semibold text-plum-800 transition-colors hover:bg-plum-50"
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   {location && (
                     <button
@@ -471,7 +512,7 @@ function LocationGateContent() {
                       onClick={handleClearSavedLocation}
                       className="rounded-xl px-4 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
                     >
-                      Clear location
+                      {t("location.clearLocationBtn")}
                     </button>
                   )}
                 </>
@@ -481,7 +522,7 @@ function LocationGateContent() {
                   onClick={handleSkip}
                   className="text-xs font-semibold text-plum-600 underline-offset-2 hover:text-plum-900 hover:underline"
                 >
-                  Skip, browse everything
+                  {t("location.skipBrowseEverything")}
                 </button>
               )}
             </div>
@@ -499,11 +540,10 @@ function LocationGateContent() {
                 id="location-gate-title"
                 className="text-xl font-bold text-plum-900 sm:text-2xl"
               >
-                Showing products near {pendingLocation.label}
+                {t("location.showingNear", { label: pendingLocation.label })}
               </h2>
               <p className="mt-1.5 text-sm text-plum-700">
-                We&apos;ll show distances and highlight local home businesses
-                within {radiusKm} km.
+                {t("location.showingNearSub", { radius: radiusKm })}
               </p>
             </div>
 
@@ -514,7 +554,7 @@ function LocationGateContent() {
                   onClick={resetAndClose}
                   className="rounded-xl border border-plum-200 px-5 py-2.5 text-sm font-semibold text-plum-700 transition-colors hover:bg-plum-50"
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
               )}
               <button
@@ -522,14 +562,14 @@ function LocationGateContent() {
                 onClick={() => setStep("choose")}
                 className="rounded-xl border border-plum-200 px-5 py-2.5 text-sm font-semibold text-plum-800 transition-colors hover:bg-plum-50"
               >
-                Change
+                {t("common.change")}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmLocation}
                 className="rounded-xl bg-plum-800 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-plum-700"
               >
-                Confirm
+                {t("common.confirm")}
               </button>
             </div>
           </div>
@@ -543,7 +583,9 @@ function LocationGateContent() {
               id="location-gate-title"
               className="text-lg font-bold text-plum-900"
             >
-              Checking home businesses near {pendingLocation?.label}...
+              {t("location.checkingBusinesses", {
+                label: pendingLocation?.label || "",
+              })}
             </h2>
           </div>
         )}
@@ -561,14 +603,17 @@ function LocationGateContent() {
                     id="location-gate-title"
                     className="text-xl font-bold text-plum-900 sm:text-2xl"
                   >
-                    Great news! {nearbyStoreCount}{" "}
                     {nearbyStoreCount === 1
-                      ? "home business"
-                      : "home businesses"}{" "}
-                    near {pendingLocation.label}
+                      ? t("location.greatNewsSingle", {
+                          label: pendingLocation.label,
+                        })
+                      : t("location.greatNews", {
+                          count: nearbyStoreCount,
+                          label: pendingLocation.label,
+                        })}
                   </h2>
                   <p className="mt-1.5 text-sm text-plum-700">
-                    Taking you to local creations right away...
+                    {t("location.takingYouSoon")}
                   </p>
                 </div>
                 <button
@@ -576,7 +621,7 @@ function LocationGateContent() {
                   onClick={resetAndClose}
                   className="rounded-xl bg-coral-500 px-6 py-2.5 text-sm font-semibold text-white hover:bg-coral-600"
                 >
-                  Start Browsing
+                  {t("location.startBrowsing")}
                 </button>
               </>
             ) : (
@@ -589,12 +634,12 @@ function LocationGateContent() {
                     id="location-gate-title"
                     className="text-xl font-bold text-plum-900 sm:text-2xl"
                   >
-                    HerMarket sellers aren&apos;t in {pendingLocation.label} yet
+                    {t("location.notInAreaYet", {
+                      label: pendingLocation.label,
+                    })}
                   </h2>
                   <p className="mt-2 text-sm text-plum-700">
-                    No makers have pinned a storefront within {radiusKm} km of
-                    this area yet—you can still browse all products across the
-                    marketplace.
+                    {t("location.notInAreaSub", { radius: radiusKm })}
                   </p>
                 </div>
 
@@ -607,21 +652,21 @@ function LocationGateContent() {
                     }}
                     className="w-full rounded-xl bg-plum-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-plum-700"
                   >
-                    Browse all products
+                    {t("location.browseAllProducts")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setStep("choose")}
                     className="w-full rounded-xl border border-plum-200 px-5 py-2.5 text-sm font-semibold text-plum-800 transition-colors hover:bg-plum-50"
                   >
-                    Try another area
+                    {t("location.tryAnotherArea")}
                   </button>
                   <Link
                     href="/register"
                     onClick={resetAndClose}
                     className="w-full rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-coral-600"
                   >
-                    Become the first seller here
+                    {t("location.becomeFirstSeller")}
                   </Link>
                 </div>
               </>

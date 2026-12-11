@@ -4,11 +4,13 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CATEGORIES } from "@/lib/categories";
 import {
-  formatDistance,
+  formatTranslatedDistance,
   getCurrentPosition,
+  getGeoErrorMessage,
   haversineKm,
   reverseGeocodeLabel,
 } from "@/lib/geo";
+import { useLanguage } from "@/context/LanguageContext";
 import { useLocation } from "@/context/LocationContext";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
 import ProductCard from "@/components/ProductCard";
@@ -43,13 +45,13 @@ function saveSessionPos(pos) {
 }
 
 /**
- * Inner client component that reads `?q=`, `?category=`, `?near=1`, and `?all=1`,
- * defaults to nearby mode when a location is saved in LocationContext,
- * and allows toggling "Show all areas".
+ * Inner client component for /products.
+ * Wrapped in <Suspense> below for Cache Components compatibility.
  */
 function ProductsCatalog() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useLanguage();
   const {
     location,
     radiusKm: contextRadiusKm,
@@ -81,8 +83,6 @@ function ProductsCatalog() {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
 
-  // Active reference coordinates come from saved LocationContext (unless "Show all areas")
-  // or temporary GPS fallback when the user skipped the gate and clicked "Near me".
   const activeCenter = useMemo(() => {
     if (showAllAreas) return null;
     if (location) return location;
@@ -92,7 +92,6 @@ function ProductsCatalog() {
 
   const isNearbyMode = Boolean(activeCenter);
 
-  // Build URL helper keeping query params clean
   const buildProductsUrl = useCallback(
     (nextQ, nextCategory, { near = false, all = false } = {}) => {
       const params = new URLSearchParams();
@@ -114,7 +113,6 @@ function ProductsCatalog() {
     []
   );
 
-  // Load products along with store info and coordinates
   const loadProducts = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
       return;
@@ -127,7 +125,7 @@ function ProductsCatalog() {
         .order("id", { ascending: false });
 
       if (error) {
-        setErrorMessage(error.message || "Could not load products.");
+        setErrorMessage(error.message || t("products.couldNotLoadProducts"));
         setLoading(false);
         return;
       }
@@ -135,11 +133,11 @@ function ProductsCatalog() {
       setProducts(data || []);
       setErrorMessage("");
     } catch {
-      setErrorMessage("Could not load products right now.");
+      setErrorMessage(t("products.couldNotLoadProducts"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadProducts();
@@ -170,9 +168,7 @@ function ProductsCatalog() {
         setLocationError("");
       } catch (err) {
         if (cancelled) return;
-        setLocationError(
-          err?.message || "Could not access your current location."
-        );
+        setLocationError(getGeoErrorMessage(err, t));
       }
     }
 
@@ -181,7 +177,7 @@ function ProductsCatalog() {
     return () => {
       cancelled = true;
     };
-  }, [urlNear, location, showAllAreas]);
+  }, [urlNear, location, showAllAreas, t]);
 
   // Keep `?q=` synced in the URL shortly after the user types
   useEffect(() => {
@@ -218,7 +214,11 @@ function ProductsCatalog() {
         lat: Number(pos.lat.toFixed(6)),
         lng: Number(pos.lng.toFixed(6)),
       };
-      const label = await reverseGeocodeLabel(coords.lat, coords.lng);
+      const label = await reverseGeocodeLabel(
+        coords.lat,
+        coords.lng,
+        t("location.yourCurrentArea")
+      );
       saveSessionPos(coords);
       setLocation({ ...coords, label });
       setGpsPos(coords);
@@ -228,9 +228,7 @@ function ProductsCatalog() {
         scroll: false,
       });
     } catch (err) {
-      setLocationError(
-        err?.message || "Could not access your current location."
-      );
+      setLocationError(getGeoErrorMessage(err, t));
     } finally {
       setLocating(false);
     }
@@ -261,7 +259,6 @@ function ProductsCatalog() {
   }
 
   async function handleNearMeToggle() {
-    // If a saved location exists, toggling turns nearby mode back on/off
     if (location) {
       handleToggleAllAreas();
       return;
@@ -320,10 +317,9 @@ function ProductsCatalog() {
       setGpsActive(false);
       router.replace("/products", { scroll: false });
     } else {
-      router.replace(
-        buildProductsUrl("", "", { all: showAllAreas }),
-        { scroll: false }
-      );
+      router.replace(buildProductsUrl("", "", { all: showAllAreas }), {
+        scroll: false,
+      });
     }
   }
 
@@ -403,15 +399,14 @@ function ProductsCatalog() {
     <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
       {/* Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-plum-900">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-plum-900 sm:text-3xl">
             {location && !showAllAreas
-              ? `Products near ${location.label}`
-              : "Explore Products"}
+              ? t("products.nearTitle", { label: location.label })
+              : t("products.exploreTitle")}
           </h1>
           <p className="mt-1 text-sm text-plum-700 sm:text-base">
-            Browse handmade items, home-baked treats, tailoring, and jewellery
-            from local women entrepreneurs.
+            {t("products.exploreSub")}
           </p>
         </div>
 
@@ -426,7 +421,9 @@ function ProductsCatalog() {
             >
               <span aria-hidden="true">🎯</span>
               <span>
-                {locating ? "Detecting..." : "Use my current location"}
+                {locating
+                  ? t("location.detectingLocation")
+                  : t("location.useCurrentLocation")}
               </span>
             </button>
             <button
@@ -434,7 +431,7 @@ function ProductsCatalog() {
               onClick={() => openGate("change")}
               className="rounded-xl border border-plum-200 bg-plum-50 px-3.5 py-2 text-xs font-semibold text-plum-800 transition-colors hover:bg-plum-100"
             >
-              Change location
+              {t("location.changeLocationBtn")}
             </button>
             <button
               type="button"
@@ -446,15 +443,15 @@ function ProductsCatalog() {
               }`}
             >
               {showAllAreas
-                ? `Show near ${location.label}`
-                : "Show all areas"}
+                ? t("location.showNearLabel", { label: location.label })
+                : t("location.showAllAreas")}
             </button>
             <button
               type="button"
               onClick={handleClearSavedLocation}
               className="rounded-xl border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
             >
-              Clear location
+              {t("location.clearLocationBtn")}
             </button>
           </div>
         )}
@@ -467,14 +464,14 @@ function ProductsCatalog() {
           className="flex flex-col gap-2.5 sm:flex-row"
         >
           <label htmlFor="products-search" className="sr-only">
-            Search products by name
+            {t("common.search")}
           </label>
           <input
             id="products-search"
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by product name..."
+            placeholder={t("products.searchPlaceholder")}
             className="w-full flex-1 rounded-xl border border-plum-200 px-4 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
           />
           <div className="flex flex-wrap gap-2">
@@ -482,7 +479,7 @@ function ProductsCatalog() {
               type="submit"
               className="flex-1 rounded-xl bg-plum-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-plum-700 sm:flex-none"
             >
-              Search
+              {t("common.search")}
             </button>
 
             {!location && (
@@ -499,10 +496,10 @@ function ProductsCatalog() {
                 <span aria-hidden="true">📍</span>
                 <span>
                   {locating
-                    ? "Locating..."
+                    ? t("products.locating")
                     : gpsActive
-                      ? "Near me: ON"
-                      : "Near me"}
+                      ? t("products.nearMeOn")
+                      : t("products.nearMe")}
                 </span>
               </button>
             )}
@@ -513,7 +510,7 @@ function ProductsCatalog() {
                 onClick={handleClearFilters}
                 className="rounded-xl border border-plum-200 px-4 py-2.5 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-50"
               >
-                Clear
+                {t("common.clear")}
               </button>
             )}
           </div>
@@ -524,8 +521,10 @@ function ProductsCatalog() {
           <div className="flex flex-col gap-3 rounded-xl border border-coral-200 bg-coral-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2 text-xs text-plum-900 sm:text-sm">
               <span className="font-semibold text-coral-600">
-                📍 Nearest first{" "}
-                {location ? `from ${location.label}` : "from your location"}
+                📍{" "}
+                {location
+                  ? t("products.nearestFirstFrom", { label: location.label })
+                  : t("products.nearestFirstGps")}
               </span>
               {!location && (
                 <button
@@ -534,17 +533,19 @@ function ProductsCatalog() {
                   disabled={locating}
                   className="font-medium text-plum-800 underline hover:text-coral-600"
                 >
-                  {locating ? "Updating..." : "Update location"}
+                  {locating
+                    ? t("products.locating")
+                    : t("products.updateLocation")}
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <label
                 htmlFor="radius-select"
                 className="text-xs font-semibold text-plum-900"
               >
-                Radius:
+                {t("products.radiusLabel")}
               </label>
               <select
                 id="radius-select"
@@ -552,11 +553,19 @@ function ProductsCatalog() {
                 onChange={(e) => setSelectedRadius(e.target.value)}
                 className="rounded-xl border border-plum-200 bg-white px-3 py-1.5 text-xs font-medium text-plum-900 outline-none focus:border-plum-600"
               >
-                <option value="any">Any distance</option>
-                <option value="5">Within 5 km</option>
-                <option value="10">Within 10 km</option>
-                <option value="25">Within 25 km</option>
-                <option value="50">Within 50 km</option>
+                <option value="any">{t("products.radiusAny")}</option>
+                <option value="5">
+                  {t("products.radiusKm", { km: 5 })}
+                </option>
+                <option value="10">
+                  {t("products.radiusKm", { km: 10 })}
+                </option>
+                <option value="25">
+                  {t("products.radiusKm", { km: 25 })}
+                </option>
+                <option value="50">
+                  {t("products.radiusKm", { km: 50 })}
+                </option>
               </select>
             </div>
           </div>
@@ -569,21 +578,21 @@ function ProductsCatalog() {
             className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
           >
             <p>{locationError}</p>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex flex-wrap shrink-0 gap-2">
               <button
                 type="button"
                 onClick={requestBrowserLocation}
                 disabled={locating}
                 className="rounded-xl bg-plum-800 px-4 py-2 text-xs font-semibold text-white hover:bg-plum-700 disabled:opacity-60"
               >
-                {locating ? "Trying..." : "Retry Location"}
+                {locating ? t("location.trying") : t("location.retryLocation")}
               </button>
               <button
                 type="button"
                 onClick={() => openGate("change")}
                 className="rounded-xl border border-plum-200 bg-white px-3.5 py-2 text-xs font-semibold text-plum-800 hover:bg-plum-50"
               >
-                Pick area
+                {t("location.pickArea")}
               </button>
             </div>
           </div>
@@ -608,7 +617,7 @@ function ProductsCatalog() {
                 : "border border-plum-200 bg-plum-50/60 text-plum-800 hover:bg-plum-100"
             }`}
           >
-            All Categories
+            {t("products.allCategories")}
           </button>
 
           {CATEGORIES.map((category) => {
@@ -625,7 +634,7 @@ function ProductsCatalog() {
                 }`}
               >
                 <span aria-hidden="true">{category.emoji}</span>
-                <span>{category.label}</span>
+                <span>{t(`categories.${category.value}`)}</span>
               </button>
             );
           })}
@@ -635,23 +644,23 @@ function ProductsCatalog() {
       {/* Results count & hidden-no-coords note */}
       {!loading && !errorMessage && (
         <div className="mt-6 flex flex-col gap-1 text-sm text-plum-700 sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            Showing{" "}
-            <span className="font-semibold text-plum-900">
-              {visibleProducts.length}
-            </span>{" "}
-            {visibleProducts.length === 1 ? "product" : "products"}
+          <p className="font-medium text-plum-900">
+            {visibleProducts.length === 1
+              ? t("products.showingCountSingle", { count: 1 })
+              : t("products.showingCountPlural", {
+                  count: visibleProducts.length,
+                })}
           </p>
 
           {isNearbyMode &&
             selectedRadius !== "any" &&
             hiddenWithoutCoordsCount > 0 && (
               <p className="text-xs text-plum-600">
-                {hiddenWithoutCoordsCount}{" "}
                 {hiddenWithoutCoordsCount === 1
-                  ? "product from a store with no map coordinates is"
-                  : "products from stores with no map coordinates are"}{" "}
-                hidden when a distance radius is selected.
+                  ? t("products.hiddenNoCoordsSingle")
+                  : t("products.hiddenNoCoordsPlural", {
+                      count: hiddenWithoutCoordsCount,
+                    })}
               </p>
             )}
         </div>
@@ -685,26 +694,26 @@ function ProductsCatalog() {
             onClick={handleRetry}
             className="mt-4 rounded-xl bg-plum-800 px-5 py-2 text-sm font-semibold text-white hover:bg-plum-700"
           >
-            Try Again
+            {t("common.tryAgain")}
           </button>
         </div>
       )}
 
       {/* Empty / "No products found" state */}
       {!loading && !errorMessage && visibleProducts.length === 0 && (
-        <div className="mt-8 rounded-2xl border border-dashed border-plum-200 bg-white p-12 text-center shadow-xs">
+        <div className="mt-8 rounded-2xl border border-dashed border-plum-200 bg-white p-10 text-center shadow-xs sm:p-12">
           <p className="text-3xl" aria-hidden="true">
             🔍
           </p>
           <h2 className="mt-3 text-lg font-bold text-plum-900">
-            No products found
+            {t("products.noProductsFound")}
           </h2>
           <p className="mt-1.5 text-sm text-plum-700">
             {isNearbyMode
-              ? "Try increasing the distance radius, searching another keyword, or viewing all areas."
+              ? t("products.noProductsNearbyHint")
               : hasSearchOrCategory
-                ? "Try a different search keyword or clear your category filter."
-                : "No products have been listed yet. Check back soon!"}
+                ? t("products.noProductsFilterHint")
+                : t("products.noProductsYetHint")}
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             {hasSearchOrCategory && (
@@ -713,7 +722,7 @@ function ProductsCatalog() {
                 onClick={handleClearFilters}
                 className="rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600"
               >
-                Reset filters
+                {t("products.resetFilters")}
               </button>
             )}
             {location && !showAllAreas && (
@@ -722,7 +731,7 @@ function ProductsCatalog() {
                 onClick={handleToggleAllAreas}
                 className="rounded-xl border border-plum-200 px-5 py-2.5 text-sm font-semibold text-plum-800 hover:bg-plum-50"
               >
-                Show all areas
+                {t("location.showAllAreas")}
               </button>
             )}
           </div>
@@ -743,7 +752,7 @@ function ProductsCatalog() {
               storeName={product.stores?.name}
               distanceText={
                 isNearbyMode && product._distanceKm !== null
-                  ? formatDistance(product._distanceKm)
+                  ? formatTranslatedDistance(product._distanceKm, t)
                   : ""
               }
             />

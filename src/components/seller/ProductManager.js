@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { getCategoryInfo } from "@/lib/categories";
+import { useLanguage } from "@/context/LanguageContext";
 import ProductFormModal from "@/components/seller/ProductFormModal";
 
 /**
@@ -19,6 +20,7 @@ export default function ProductManager({
   onRetryLoad,
   onProductsChange,
 }) {
+  const { t } = useLanguage();
   // Modal state for adding or editing a product
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -66,7 +68,7 @@ export default function ProductManager({
         .eq("store_id", store.id);
 
       if (error) {
-        setDeleteError(error.message || "Could not delete the product.");
+        setDeleteError(error.message || t("dashboard.errDeleteProduct"));
         setDeletingId(null);
         return;
       }
@@ -74,7 +76,7 @@ export default function ProductManager({
       onProductsChange(products.filter((item) => item.id !== productId));
       setConfirmDeleteId(null);
     } catch {
-      setDeleteError("Something went wrong while deleting the product.");
+      setDeleteError(t("common.somethingWrong"));
     } finally {
       setDeletingId(null);
     }
@@ -85,9 +87,11 @@ export default function ProductManager({
       {/* Section Header */}
       <div className="flex flex-col gap-3 border-b border-plum-100 pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-bold text-plum-900">Your products</h2>
+          <h2 className="text-xl font-bold text-plum-900">
+            {t("dashboard.yourProducts")}
+          </h2>
           <p className="mt-1 text-sm text-plum-700">
-            Add, update, or remove items listed in your storefront.
+            {t("dashboard.yourProductsSub")}
           </p>
         </div>
 
@@ -98,7 +102,7 @@ export default function ProductManager({
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-coral-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span aria-hidden="true">+</span>
-          <span>Add Product</span>
+          <span>{t("dashboard.addProduct")}</span>
         </button>
       </div>
 
@@ -116,11 +120,10 @@ export default function ProductManager({
       {!store && (
         <div className="mt-6 rounded-xl border border-dashed border-plum-200 bg-plum-50/60 p-8 text-center">
           <p className="text-sm font-medium text-plum-900">
-            Create your storefront first
+            {t("dashboard.createStoreFirstTitle")}
           </p>
           <p className="mt-1 text-xs text-plum-700">
-            Once you save your store details above, you can start adding
-            products here.
+            {t("dashboard.createStoreFirstSub")}
           </p>
         </div>
       )}
@@ -129,7 +132,7 @@ export default function ProductManager({
       {store && loadingProducts && (
         <div className="mt-6 rounded-xl border border-plum-100 bg-plum-50/40 p-8 text-center">
           <p className="text-sm font-medium text-plum-700">
-            Loading your products...
+            {t("dashboard.loadingProducts")}
           </p>
         </div>
       )}
@@ -143,7 +146,7 @@ export default function ProductManager({
             onClick={onRetryLoad}
             className="mt-3 rounded-xl bg-plum-800 px-4 py-2 text-xs font-semibold text-white hover:bg-plum-700"
           >
-            Try Again
+            {t("common.tryAgain")}
           </button>
         </div>
       )}
@@ -155,18 +158,17 @@ export default function ProductManager({
             🛍️
           </p>
           <h3 className="mt-2 text-base font-semibold text-plum-900">
-            No products yet
+            {t("dashboard.noProductsYet")}
           </h3>
           <p className="mt-1 text-sm text-plum-700">
-            Showcase your handmade items, baked goods, or services by adding
-            your first product.
+            {t("dashboard.noProductsSellerSub")}
           </p>
           <button
             type="button"
             onClick={openAddModal}
             className="mt-4 rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600"
           >
-            Add Your First Product
+            {t("dashboard.addFirstProduct")}
           </button>
         </div>
       )}
@@ -194,17 +196,17 @@ export default function ProductManager({
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-sm font-medium text-plum-600">
-                      No photo
+                      {t("dashboard.noPhoto")}
                     </div>
                   )}
                 </div>
 
                 {/* Product info */}
                 <div className="flex flex-1 flex-col p-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full bg-plum-50 px-2.5 py-0.5 text-xs font-medium text-plum-800">
                       <span aria-hidden="true">{cat.emoji}</span>
-                      <span>{cat.label}</span>
+                      <span>{t(`categories.${cat.value}`)}</span>
                     </span>
                     <span className="text-base font-bold text-plum-900">
                       ₹{Number(product.price).toLocaleString("en-IN")}
@@ -221,7 +223,7 @@ export default function ProductManager({
                     </p>
                   ) : (
                     <p className="mt-1 text-xs italic text-plum-400">
-                      No description added
+                      {t("dashboard.noDescriptionAdded")}
                     </p>
                   )}
 
@@ -230,7 +232,7 @@ export default function ProductManager({
                     {isConfirming ? (
                       <div className="rounded-xl border border-red-200 bg-red-50 p-2.5">
                         <p className="text-center text-xs font-medium text-red-800">
-                          Delete this product?
+                          {t("dashboard.deleteConfirmPrompt")}
                         </p>
                         <div className="mt-2 grid grid-cols-2 gap-2">
                           <button
@@ -239,7 +241,9 @@ export default function ProductManager({
                             disabled={isDeleting}
                             className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                           >
-                            {isDeleting ? "Deleting..." : "Yes, Delete"}
+                            {isDeleting
+                              ? t("dashboard.deleting")
+                              : t("dashboard.yesDelete")}
                           </button>
                           <button
                             type="button"
@@ -247,7 +251,7 @@ export default function ProductManager({
                             disabled={isDeleting}
                             className="rounded-lg border border-plum-200 bg-white px-3 py-1.5 text-xs font-medium text-plum-800 hover:bg-plum-50 disabled:opacity-60"
                           >
-                            Cancel
+                            {t("common.cancel")}
                           </button>
                         </div>
                       </div>
@@ -258,7 +262,7 @@ export default function ProductManager({
                           onClick={() => openEditModal(product)}
                           className="rounded-xl border border-plum-200 px-3 py-2 text-xs font-semibold text-plum-800 transition-colors hover:bg-plum-50"
                         >
-                          Edit
+                          {t("common.edit")}
                         </button>
                         <button
                           type="button"
@@ -268,7 +272,7 @@ export default function ProductManager({
                           }}
                           className="rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
                         >
-                          Delete
+                          {t("common.delete")}
                         </button>
                       </div>
                     )}

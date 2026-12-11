@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { getCategoryInfo } from "@/lib/categories";
 import { useAuth } from "@/context/AuthContext";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
+import { useLanguage } from "@/context/LanguageContext";
 import ProductCard from "@/components/ProductCard";
 import LeafletMap from "@/components/LeafletMap";
 import ContactSellerButtons from "@/components/ContactSellerButtons";
@@ -19,6 +20,7 @@ function StorefrontContent() {
   const router = useRouter();
   const slug = params?.slug;
   const { user, profile, loading: authLoading } = useAuth();
+  const { t } = useLanguage();
 
   const [store, setStore] = useState(null);
   const [products, setProducts] = useState([]);
@@ -44,7 +46,7 @@ function StorefrontContent() {
 
       if (storeError) {
         setErrorMessage(
-          storeError.message || "Could not load this storefront."
+          storeError.message || t("store.unableToLoadStore")
         );
         setLoading(false);
         return;
@@ -69,7 +71,7 @@ function StorefrontContent() {
 
       if (productsError) {
         setErrorMessage(
-          productsError.message || "Could not load store products."
+          productsError.message || t("products.couldNotLoadProducts")
         );
         setLoading(false);
         return;
@@ -78,11 +80,11 @@ function StorefrontContent() {
       setProducts(productsData || []);
       setErrorMessage("");
     } catch {
-      setErrorMessage("Something went wrong while loading this storefront.");
+      setErrorMessage(t("common.somethingWrong"));
     } finally {
       setLoading(false);
     }
-  }, [slug]);
+  }, [slug, t]);
 
   useEffect(() => {
     loadStorefront();
@@ -141,7 +143,7 @@ function StorefrontContent() {
           .eq("store_id", store.id);
 
         if (error) {
-          setFavoriteError(error.message || "Could not remove saved store.");
+          setFavoriteError(error.message || t("store.errRemoveFavorite"));
           setSavingFavorite(false);
           return;
         }
@@ -153,14 +155,14 @@ function StorefrontContent() {
         });
 
         if (error) {
-          setFavoriteError(error.message || "Could not save this store.");
+          setFavoriteError(error.message || t("store.errSaveFavorite"));
           setSavingFavorite(false);
           return;
         }
         setIsSaved(true);
       }
     } catch {
-      setFavoriteError("Something went wrong. Please try again.");
+      setFavoriteError(t("common.somethingWrong"));
     } finally {
       setSavingFavorite(false);
     }
@@ -195,7 +197,7 @@ function StorefrontContent() {
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
           <h1 className="text-xl font-bold text-plum-900">
-            Unable to Load Storefront
+            {t("store.unableToLoadStore")}
           </h1>
           <p className="mt-2 text-sm text-red-700">{errorMessage}</p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -204,13 +206,13 @@ function StorefrontContent() {
               onClick={handleRetry}
               className="rounded-xl bg-plum-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-plum-700"
             >
-              Try Again
+              {t("common.tryAgain")}
             </button>
             <Link
               href="/products"
               className="rounded-xl border border-plum-200 bg-white px-5 py-2.5 text-sm font-medium text-plum-800 hover:bg-plum-50"
             >
-              Browse Products
+              {t("products.browseAllProducts")}
             </Link>
           </div>
         </div>
@@ -227,24 +229,23 @@ function StorefrontContent() {
             🏪
           </p>
           <h1 className="mt-3 text-2xl font-bold text-plum-900">
-            Store not found
+            {t("store.storeNotFound")}
           </h1>
           <p className="mt-2 text-sm text-plum-700">
-            We could not find a HerMarket storefront at{" "}
-            <span className="font-mono font-medium">/store/{slug}</span>.
+            {t("store.storeNotFoundSub", { slug })}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
               href="/products"
               className="rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-coral-600"
             >
-              Browse products
+              {t("products.browseAllProducts")}
             </Link>
             <Link
               href="/"
               className="rounded-xl border border-plum-200 px-5 py-2.5 text-sm font-medium text-plum-800 hover:bg-plum-50"
             >
-              Back to Home
+              {t("common.backToHome")}
             </Link>
           </div>
         </div>
@@ -275,7 +276,7 @@ function StorefrontContent() {
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-500/20 px-3.5 py-1 text-xs font-semibold uppercase tracking-wide text-coral-200">
               <span aria-hidden="true">{cat.emoji}</span>
-              <span>{cat.label}</span>
+              <span>{t(`categories.${cat.value}`)}</span>
             </span>
 
             <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
@@ -312,10 +313,10 @@ function StorefrontContent() {
               </svg>
               <span>
                 {savingFavorite
-                  ? "Saving..."
+                  ? t("store.saving")
                   : isSaved
-                    ? "Saved"
-                    : "Save store"}
+                    ? t("store.saved")
+                    : t("store.saveStore")}
               </span>
             </button>
           )}
@@ -353,14 +354,16 @@ function StorefrontContent() {
         {/* Contact Seller Card */}
         <div className="flex flex-col justify-between rounded-2xl border border-plum-100 bg-white p-6 shadow-sm">
           <div>
-            <h2 className="text-lg font-bold text-plum-900">Contact seller</h2>
+            <h2 className="text-lg font-bold text-plum-900">
+              {t("store.contactSeller")}
+            </h2>
             <p className="mt-1 text-sm text-plum-700">
-              Reach out directly to {store.name} for custom orders, prices, or
-              pickup details.
+              {t("store.contactSellerSub", { name: store.name })}
             </p>
             {store.address && (
               <p className="mt-3 text-sm text-plum-800">
-                <span className="font-semibold">Address:</span> {store.address}
+                <span className="font-semibold">{t("store.addressLabel")}</span>{" "}
+                {store.address}
               </p>
             )}
           </div>
@@ -368,7 +371,9 @@ function StorefrontContent() {
           <div className="mt-5">
             <ContactSellerButtons
               phone={store.phone}
-              whatsappMessage={`Hi ${store.name}, I found your store on HerMarket and would like to know more about your products!`}
+              whatsappMessage={t("store.storeWhatsappMsg", {
+                storeName: store.name,
+              })}
             />
           </div>
         </div>
@@ -378,7 +383,7 @@ function StorefrontContent() {
           <div className="space-y-3 rounded-2xl border border-plum-100 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-plum-900">
-                Store location
+                {t("store.storeLocation")}
               </h2>
               <a
                 href={directionsUrl}
@@ -387,7 +392,7 @@ function StorefrontContent() {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-coral-500 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-coral-600"
               >
                 <span aria-hidden="true">🧭</span>
-                <span>Get directions</span>
+                <span>{t("store.getDirections")}</span>
               </a>
             </div>
 
@@ -405,10 +410,12 @@ function StorefrontContent() {
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-2xl font-bold text-plum-900">
-            Products from {store.name}
+            {t("store.productsFrom", { name: store.name })}
           </h2>
           <span className="text-sm text-plum-700">
-            {products.length} {products.length === 1 ? "item" : "items"}
+            {products.length === 1
+              ? t("store.itemCountSingle")
+              : t("store.itemCountPlural", { count: products.length })}
           </span>
         </div>
 
@@ -418,10 +425,10 @@ function StorefrontContent() {
               🛍️
             </p>
             <h3 className="mt-2 text-base font-semibold text-plum-900">
-              No products listed yet
+              {t("store.noProductsYet")}
             </h3>
             <p className="mt-1 text-sm text-plum-700">
-              This store hasn&apos;t added any products yet. Check back soon!
+              {t("store.noProductsYetSub")}
             </p>
           </div>
         ) : (

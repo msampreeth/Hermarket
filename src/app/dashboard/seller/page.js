@@ -6,6 +6,7 @@ import DashboardGuard from "@/components/DashboardGuard";
 import StorefrontCard from "@/components/seller/StorefrontCard";
 import ProductManager from "@/components/seller/ProductManager";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { supabase } from "@/lib/supabaseClient";
 import { getCategoryInfo } from "@/lib/categories";
 
@@ -16,6 +17,7 @@ import { getCategoryInfo } from "@/lib/categories";
  */
 function SellerDashboardContent() {
   const { user, profile } = useAuth();
+  const { t } = useLanguage();
 
   const [store, setStore] = useState(null);
   const [loadingStore, setLoadingStore] = useState(true);
@@ -36,7 +38,7 @@ function SellerDashboardContent() {
       .order("id", { ascending: false });
 
     if (error) {
-      setProductsError(error.message || "Could not load your products.");
+      setProductsError(error.message || t("products.couldNotLoadProducts"));
       setLoadingProducts(false);
       return;
     }
@@ -44,7 +46,7 @@ function SellerDashboardContent() {
     setProducts(data || []);
     setProductsError("");
     setLoadingProducts(false);
-  }, []);
+  }, [t]);
 
   // Load the seller's store (one store per seller via owner_id)
   const fetchStoreAndProducts = useCallback(async () => {
@@ -57,7 +59,9 @@ function SellerDashboardContent() {
       .maybeSingle();
 
     if (storeFetchError) {
-      setStoreError(storeFetchError.message || "Could not load your storefront.");
+      setStoreError(
+        storeFetchError.message || t("dashboard.couldNotLoadStorefront")
+      );
       setLoadingStore(false);
       return;
     }
@@ -73,7 +77,7 @@ function SellerDashboardContent() {
       setProducts([]);
       setLoadingProducts(false);
     }
-  }, [user?.id, fetchProducts]);
+  }, [user?.id, fetchProducts, t]);
 
   useEffect(() => {
     fetchStoreAndProducts();
@@ -110,23 +114,24 @@ function SellerDashboardContent() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <span className="inline-block rounded-full bg-coral-500/20 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-coral-200">
-              Seller Dashboard
+              {t("dashboard.sellerBadge")}
             </span>
             <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-              Welcome, {profile?.full_name || "Maker"}
+              {t("dashboard.sellerWelcome", {
+                name: profile?.full_name || t("dashboard.sellerDefaultName"),
+              })}
             </h1>
             <p className="mt-1 text-sm text-plum-200">
-              Manage your storefront profile, photos, and product listings in one
-              place.
+              {t("dashboard.sellerSubtitle")}
             </p>
           </div>
 
           {store && (
             <Link
               href={`/store/${store.slug}`}
-              className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600 sm:self-center"
+              className="inline-flex flex-wrap items-center justify-center gap-2 self-start rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600 sm:self-center"
             >
-              <span>View storefront</span>
+              <span>{t("dashboard.viewStorefront")}</span>
               <span aria-hidden="true">&rarr;</span>
             </Link>
           )}
@@ -152,17 +157,17 @@ function SellerDashboardContent() {
               />
             </svg>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-plum-600">
-              Products Listed
+              {t("dashboard.productsListed")}
             </p>
             <p className="mt-0.5 text-2xl font-bold text-plum-900">
               {loadingStore || loadingProducts ? "..." : products.length}
             </p>
             <p className="text-xs text-plum-700">
               {store
-                ? "Active items in your shop"
-                : "Create your storefront to add items"}
+                ? t("dashboard.activeItemsShop")
+                : t("dashboard.createStoreToAdd")}
             </p>
           </div>
         </div>
@@ -184,19 +189,25 @@ function SellerDashboardContent() {
               />
             </svg>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-plum-600">
-              Store Status
+              {t("dashboard.storeStatus")}
             </p>
             <p className="mt-0.5 text-2xl font-bold text-plum-900">
-              {loadingStore ? "..." : store ? "Live" : "Not Set Up"}
-            </p>
-            <p className="text-xs text-plum-700">
               {loadingStore
-                ? "Checking storefront..."
+                ? "..."
                 : store
-                  ? `${store.name} (${storeCategory.emoji} ${storeCategory.label})`
-                  : "Fill in your store details below"}
+                  ? t("dashboard.statusLive")
+                  : t("dashboard.statusNotSetUp")}
+            </p>
+            <p className="break-words text-xs text-plum-700">
+              {loadingStore
+                ? t("dashboard.checkingStorefront")
+                : store
+                  ? `${store.name} (${storeCategory.emoji} ${t(
+                      `categories.${storeCategory.value}`
+                    )})`
+                  : t("dashboard.fillStoreDetails")}
             </p>
           </div>
         </div>
@@ -206,13 +217,13 @@ function SellerDashboardContent() {
       {loadingStore ? (
         <div className="rounded-2xl border border-plum-100 bg-white p-8 text-center shadow-sm">
           <p className="text-sm font-medium text-plum-700">
-            Loading your storefront details...
+            {t("dashboard.loadingStorefront")}
           </p>
         </div>
       ) : storeError ? (
         <div className="rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-bold text-plum-900">
-            Could Not Load Storefront
+            {t("dashboard.couldNotLoadStorefront")}
           </h2>
           <p className="mt-1 text-sm text-red-700">{storeError}</p>
           <button
@@ -220,7 +231,7 @@ function SellerDashboardContent() {
             onClick={handleRetryStore}
             className="mt-4 rounded-xl bg-plum-800 px-4 py-2 text-sm font-medium text-white hover:bg-plum-700"
           >
-            Try Again
+            {t("common.tryAgain")}
           </button>
         </div>
       ) : (

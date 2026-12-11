@@ -5,16 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 /**
- * Protects dashboard pages so:
- * 1. Missing Supabase config shows a friendly notice.
- * 2. Logged-out visitors are redirected to /login.
- * 3. Users with the wrong role see a friendly message with a link to their own dashboard.
+ * Protects dashboard pages with translated loading, error, and wrong-role states.
  */
 export default function DashboardGuard({ requiredRole, children }) {
   const router = useRouter();
   const { user, profile, loading, profileError, refreshProfile } = useAuth();
+  const { t } = useLanguage();
   const [retrying, setRetrying] = useState(false);
 
   // Redirect unauthenticated users to /login
@@ -30,11 +29,10 @@ export default function DashboardGuard({ requiredRole, children }) {
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-coral-200 bg-coral-50 p-8 shadow-sm">
           <h1 className="text-2xl font-bold text-plum-900">
-            Supabase Not Configured
+            {t("dashboard.supabaseNotConfigured")}
           </h1>
           <p className="mt-2 text-sm text-plum-700">
-            Add your Supabase URL and anon key to{" "}
-            <code className="font-mono">.env.local</code> to access dashboards.
+            {t("dashboard.supabaseNotConfiguredSub")}
           </p>
         </div>
       </section>
@@ -47,7 +45,7 @@ export default function DashboardGuard({ requiredRole, children }) {
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-plum-100 bg-white p-8 text-center shadow-sm">
           <p className="text-sm font-medium text-plum-700">
-            Loading your dashboard...
+            {t("dashboard.loadingDashboard")}
           </p>
         </div>
       </section>
@@ -59,7 +57,9 @@ export default function DashboardGuard({ requiredRole, children }) {
     return (
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-plum-100 bg-white p-8 text-center shadow-sm">
-          <p className="text-sm text-plum-700">Redirecting to login...</p>
+          <p className="text-sm text-plum-700">
+            {t("dashboard.redirectingToLogin")}
+          </p>
         </div>
       </section>
     );
@@ -77,11 +77,10 @@ export default function DashboardGuard({ requiredRole, children }) {
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-red-200 bg-white p-8 shadow-sm">
           <h1 className="text-xl font-bold text-plum-900">
-            Could Not Load Profile
+            {t("dashboard.couldNotLoadProfile")}
           </h1>
           <p className="mt-2 text-sm text-plum-700">
-            {profileError ||
-              "We could not find your profile details yet. Please try again."}
+            {profileError || t("dashboard.couldNotLoadProfileSub")}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <button
@@ -90,13 +89,13 @@ export default function DashboardGuard({ requiredRole, children }) {
               disabled={retrying}
               className="rounded-xl bg-plum-800 px-4 py-2 text-sm font-medium text-white hover:bg-plum-700 disabled:opacity-60"
             >
-              {retrying ? "Retrying..." : "Try Again"}
+              {retrying ? t("common.retrying") : t("common.tryAgain")}
             </button>
             <Link
               href="/"
               className="rounded-xl border border-plum-200 px-4 py-2 text-sm font-medium text-plum-800 hover:bg-plum-50"
             >
-              Back to Home
+              {t("common.backToHome")}
             </Link>
           </div>
         </div>
@@ -110,20 +109,29 @@ export default function DashboardGuard({ requiredRole, children }) {
       profile.role === "seller" ? "/dashboard/seller" : "/dashboard/customer";
     const ownDashboardLabel =
       profile.role === "seller"
-        ? "Go to Seller Dashboard"
-        : "Go to Customer Dashboard";
+        ? t("dashboard.goToSellerDashboard")
+        : t("dashboard.goToCustomerDashboard");
+
+    const requiredRoleLabel =
+      requiredRole === "seller"
+        ? t("dashboard.roleSeller")
+        : t("dashboard.roleCustomer");
+    const actualRoleLabel =
+      profile.role === "seller"
+        ? t("dashboard.roleSeller")
+        : t("dashboard.roleCustomer");
 
     return (
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-coral-200 bg-white p-8 shadow-sm">
           <h1 className="text-2xl font-bold text-plum-900">
-            Wrong Dashboard for Your Account
+            {t("dashboard.wrongDashboardTitle")}
           </h1>
           <p className="mt-2 text-sm text-plum-700">
-            This page is for{" "}
-            <span className="font-semibold">{requiredRole}</span> accounts,
-            and you are signed in as a{" "}
-            <span className="font-semibold">{profile.role}</span>.
+            {t("dashboard.wrongDashboardSub", {
+              requiredRole: requiredRoleLabel,
+              actualRole: actualRoleLabel,
+            })}
           </p>
           <Link
             href={ownDashboardHref}
@@ -139,4 +147,3 @@ export default function DashboardGuard({ requiredRole, children }) {
   // 6. Authorized: render the protected dashboard content
   return children;
 }
-

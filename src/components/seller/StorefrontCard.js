@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { CATEGORIES, slugify } from "@/lib/categories";
-import { getCurrentPosition } from "@/lib/geo";
+import { getCurrentPosition, getGeoErrorMessage } from "@/lib/geo";
+import { useLanguage } from "@/context/LanguageContext";
 import LeafletMap from "@/components/LeafletMap";
 
 /**
@@ -18,6 +19,7 @@ export default function StorefrontCard({
   store,
   onStoreSaved,
 }) {
+  const { t } = useLanguage();
   const isEditing = Boolean(store);
 
   // Form fields initialized from existing store or safe defaults
@@ -50,20 +52,20 @@ export default function StorefrontCard({
 
   function validateForm() {
     if (!name.trim()) {
-      return "Please enter your store name.";
+      return t("dashboard.errStoreName");
     }
     if (!isEditing && !slugify(name)) {
-      return "Store name must include at least one letter or number for its web link.";
+      return t("dashboard.errStoreSlugChars");
     }
     if (!category) {
-      return "Please choose a store category.";
+      return t("dashboard.errStoreCategory");
     }
     const digitsOnly = phone.replace(/\D/g, "");
     if (digitsOnly.length < 7) {
-      return "Please enter a valid phone or WhatsApp number.";
+      return t("dashboard.errStorePhone");
     }
     if (!address.trim()) {
-      return "Please enter your store area or address.";
+      return t("dashboard.errStoreAddress");
     }
     return "";
   }
@@ -76,9 +78,7 @@ export default function StorefrontCard({
       setLatitude(Number(pos.lat.toFixed(6)));
       setLongitude(Number(pos.lng.toFixed(6)));
     } catch (err) {
-      setLocationError(
-        err?.message || "Could not detect your current location."
-      );
+      setLocationError(getGeoErrorMessage(err, t));
     } finally {
       setLocating(false);
     }
@@ -102,9 +102,7 @@ export default function StorefrontCard({
     }
 
     if (!supabase || !userId) {
-      setErrorMessage(
-        "Unable to connect right now. Please refresh and try again."
-      );
+      setErrorMessage(t("common.unableToConnect"));
       return;
     }
 
@@ -130,15 +128,13 @@ export default function StorefrontCard({
           .single();
 
         if (error) {
-          setErrorMessage(
-            error.message || "Could not update your storefront."
-          );
+          setErrorMessage(error.message || t("dashboard.errUpdateStore"));
           setSaving(false);
           return;
         }
 
         onStoreSaved(data);
-        setSuccessMessage("Storefront details updated!");
+        setSuccessMessage(t("dashboard.storeUpdated"));
       } else {
         // Auto-generate slug from store name and check if it's already taken
         const newSlug = slugify(name);
@@ -150,17 +146,13 @@ export default function StorefrontCard({
           .maybeSingle();
 
         if (slugCheckError) {
-          setErrorMessage(
-            "Could not verify store link availability. Please try again."
-          );
+          setErrorMessage(t("dashboard.errVerifySlug"));
           setSaving(false);
           return;
         }
 
         if (existingSlug) {
-          setErrorMessage(
-            `A store using the link "/store/${newSlug}" already exists. Please choose a slightly different store name.`
-          );
+          setErrorMessage(t("dashboard.errSlugTaken", { slug: newSlug }));
           setSaving(false);
           return;
         }
@@ -187,23 +179,21 @@ export default function StorefrontCard({
           if (error.code === "23505") {
             setErrorMessage(
               error.message?.includes("slug")
-                ? `A store using the link "/store/${newSlug}" already exists. Please try another name.`
-                : "You already have a storefront registered on this account."
+                ? t("dashboard.errSlugTaken", { slug: newSlug })
+                : t("dashboard.errAlreadyHasStore")
             );
           } else {
-            setErrorMessage(
-              error.message || "Could not create your storefront."
-            );
+            setErrorMessage(error.message || t("dashboard.errCreateStore"));
           }
           setSaving(false);
           return;
         }
 
         onStoreSaved(data);
-        setSuccessMessage("Your storefront is live!");
+        setSuccessMessage(t("dashboard.storeLive"));
       }
     } catch {
-      setErrorMessage("Something went wrong while saving your storefront.");
+      setErrorMessage(t("common.somethingWrong"));
     } finally {
       setSaving(false);
     }
@@ -214,20 +204,22 @@ export default function StorefrontCard({
       {/* Card Header */}
       <div className="flex flex-col gap-3 border-b border-plum-100 pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-bold text-plum-900">Your storefront</h2>
+          <h2 className="text-xl font-bold text-plum-900">
+            {t("dashboard.yourStorefront")}
+          </h2>
           <p className="mt-1 text-sm text-plum-700">
             {isEditing
-              ? "Update your business details and store pin anytime."
-              : "Set up your shop profile so customers can discover your work."}
+              ? t("dashboard.storefrontEditSub")
+              : t("dashboard.storefrontCreateSub")}
           </p>
         </div>
 
         {isEditing && (
           <Link
             href={`/store/${store.slug}`}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-plum-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-plum-700"
+            className="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl bg-plum-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-plum-700"
           >
-            <span>View storefront</span>
+            <span>{t("dashboard.viewStorefront")}</span>
             <span aria-hidden="true">&rarr;</span>
           </Link>
         )}
@@ -261,21 +253,21 @@ export default function StorefrontCard({
               htmlFor="store-name"
               className="block text-sm font-medium text-plum-900"
             >
-              Store Name
+              {t("dashboard.storeNameLabel")}
             </label>
             <input
               id="store-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Meena's Cakes"
+              placeholder={t("dashboard.storeNamePlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
-            <p className="mt-1.5 text-xs text-plum-600">
-              Store link:{" "}
+            <p className="mt-1.5 break-all text-xs text-plum-600">
+              {t("dashboard.storeLinkLabel")}{" "}
               <span className="font-mono font-medium text-plum-800">
-                /store/{previewSlug || "your-store-name"}
+                /store/{previewSlug || t("dashboard.yourStoreNameSlug")}
               </span>
             </p>
           </div>
@@ -286,7 +278,7 @@ export default function StorefrontCard({
               htmlFor="store-category"
               className="block text-sm font-medium text-plum-900"
             >
-              Category
+              {t("dashboard.categoryLabel")}
             </label>
             <select
               id="store-category"
@@ -296,7 +288,7 @@ export default function StorefrontCard({
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat.value} value={cat.value}>
-                  {cat.emoji} {cat.label}
+                  {cat.emoji} {t(`categories.${cat.value}`)}
                 </option>
               ))}
             </select>
@@ -310,14 +302,14 @@ export default function StorefrontCard({
               htmlFor="store-phone"
               className="block text-sm font-medium text-plum-900"
             >
-              Phone / WhatsApp Number
+              {t("dashboard.phoneWhatsAppLabel")}
             </label>
             <input
               id="store-phone"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 9876543210"
+              placeholder={t("auth.phonePlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -329,14 +321,14 @@ export default function StorefrontCard({
               htmlFor="store-address"
               className="block text-sm font-medium text-plum-900"
             >
-              Address / Neighbourhood
+              {t("dashboard.addressLabel")}
             </label>
             <input
               id="store-address"
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="e.g. Indiranagar, Bengaluru"
+              placeholder={t("dashboard.addressPlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -349,14 +341,14 @@ export default function StorefrontCard({
             htmlFor="store-description"
             className="block text-sm font-medium text-plum-900"
           >
-            About Your Store
+            {t("dashboard.aboutStoreLabel")}
           </label>
           <textarea
             id="store-description"
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Tell customers what you make, custom orders you accept, or your story..."
+            placeholder={t("dashboard.aboutStorePlaceholder")}
             className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
           />
         </div>
@@ -366,11 +358,10 @@ export default function StorefrontCard({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-sm font-bold text-plum-900">
-                Store location
+                {t("dashboard.storeLocationHeading")}
               </h3>
               <p className="text-xs text-plum-700">
-                Optional, but helps nearby buyers find your products in &ldquo;Near
-                me&rdquo;.
+                {t("dashboard.storeLocationSub")}
               </p>
             </div>
 
@@ -382,7 +373,9 @@ export default function StorefrontCard({
             >
               <span aria-hidden="true">📍</span>
               <span>
-                {locating ? "Finding location..." : "Use my current location"}
+                {locating
+                  ? t("dashboard.findingLocation")
+                  : t("dashboard.useCurrentLocation")}
               </span>
             </button>
           </div>
@@ -399,7 +392,7 @@ export default function StorefrontCard({
           {/* Interactive Leaflet Map Picker */}
           <div>
             <p className="mb-2 text-xs font-medium text-plum-800">
-              Pick on map (click anywhere or drag the pin):
+              {t("dashboard.pickOnMapHint")}
             </p>
             <LeafletMap
               interactive
@@ -419,19 +412,22 @@ export default function StorefrontCard({
             {hasCoordinates ? (
               <>
                 <span className="font-mono text-plum-800">
-                  Saved pin: {latitude}, {longitude}
+                  {t("dashboard.savedPinLabel", {
+                    lat: latitude,
+                    lng: longitude,
+                  })}
                 </span>
                 <button
                   type="button"
                   onClick={handleClearLocation}
                   className="font-semibold text-red-600 hover:underline"
                 >
-                  Clear
+                  {t("common.clear")}
                 </button>
               </>
             ) : (
               <span className="text-plum-600">
-                No map pin set yet — your typed address will still be shown.
+                {t("dashboard.noMapPinNote")}
               </span>
             )}
           </div>
@@ -445,11 +441,11 @@ export default function StorefrontCard({
           >
             {saving
               ? isEditing
-                ? "Saving Changes..."
-                : "Creating Storefront..."
+                ? t("dashboard.savingChanges")
+                : t("dashboard.creatingStorefront")
               : isEditing
-                ? "Save Storefront"
-                : "Create Storefront"}
+                ? t("dashboard.saveStorefront")
+                : t("dashboard.createStorefront")}
           </button>
         </div>
       </form>

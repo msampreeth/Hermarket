@@ -5,15 +5,17 @@ import Link from "next/link";
 import DashboardGuard from "@/components/DashboardGuard";
 import ProductCard from "@/components/ProductCard";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useLocation } from "@/context/LocationContext";
 import { getCategoryInfo } from "@/lib/categories";
-import { formatDistance, haversineKm } from "@/lib/geo";
+import { formatTranslatedDistance, haversineKm } from "@/lib/geo";
 import { supabase } from "@/lib/supabaseClient";
 
 /**
  * Editable profile card for updating full_name and phone in `profiles`.
  */
 function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
+  const { t } = useLanguage();
   const [fullName, setFullName] = useState(initialName || "");
   const [phone, setPhone] = useState(initialPhone || "");
   const [saving, setSaving] = useState(false);
@@ -26,18 +28,18 @@ function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
     setSuccessMessage("");
 
     if (!fullName.trim()) {
-      setErrorMessage("Please enter your full name.");
+      setErrorMessage(t("auth.errInvalidName"));
       return;
     }
 
     const digitsOnly = phone.replace(/\D/g, "");
     if (digitsOnly.length < 7) {
-      setErrorMessage("Please enter a valid phone number.");
+      setErrorMessage(t("auth.errInvalidPhone"));
       return;
     }
 
     if (!supabase || !userId) {
-      setErrorMessage("Unable to connect right now. Please refresh.");
+      setErrorMessage(t("common.unableToConnect"));
       return;
     }
 
@@ -53,15 +55,15 @@ function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
         .eq("id", userId);
 
       if (error) {
-        setErrorMessage(error.message || "Could not update your profile.");
+        setErrorMessage(error.message || t("dashboard.errUpdateProfile"));
         setSaving(false);
         return;
       }
 
       await onUpdated(userId);
-      setSuccessMessage("Profile updated!");
+      setSuccessMessage(t("dashboard.profileUpdated"));
     } catch {
-      setErrorMessage("Something went wrong while updating your profile.");
+      setErrorMessage(t("common.somethingWrong"));
     } finally {
       setSaving(false);
     }
@@ -70,9 +72,11 @@ function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
   return (
     <div className="rounded-2xl border border-plum-100 bg-white p-6 shadow-sm sm:p-8">
       <div className="border-b border-plum-100 pb-4">
-        <h2 className="text-xl font-bold text-plum-900">Your profile</h2>
+        <h2 className="text-xl font-bold text-plum-900">
+          {t("dashboard.yourProfileHeading")}
+        </h2>
         <p className="mt-1 text-sm text-plum-700">
-          Keep your name and phone number up to date.
+          {t("dashboard.yourProfileSub")}
         </p>
       </div>
 
@@ -101,14 +105,14 @@ function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
               htmlFor="customer-full-name"
               className="block text-sm font-medium text-plum-900"
             >
-              Full Name
+              {t("auth.fullNameLabel")}
             </label>
             <input
               id="customer-full-name"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Your name"
+              placeholder={t("auth.fullNamePlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -119,14 +123,14 @@ function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
               htmlFor="customer-phone"
               className="block text-sm font-medium text-plum-900"
             >
-              Phone Number
+              {t("auth.phoneLabel")}
             </label>
             <input
               id="customer-phone"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 9876543210"
+              placeholder={t("auth.phonePlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -139,7 +143,7 @@ function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
             disabled={saving}
             className="w-full rounded-xl bg-plum-800 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-plum-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
-            {saving ? "Saving..." : "Save Profile"}
+            {saving ? t("common.saving") : t("dashboard.saveProfile")}
           </button>
         </div>
       </form>
@@ -153,6 +157,7 @@ function CustomerProfileCard({ userId, initialName, initialPhone, onUpdated }) {
  */
 function CustomerDashboardContent() {
   const { user, profile, refreshProfile } = useAuth();
+  const { t } = useLanguage();
   const { location, radiusKm, openGate } = useLocation();
 
   const [savedStores, setSavedStores] = useState([]);
@@ -196,7 +201,7 @@ function CustomerDashboardContent() {
           favoritesRes.error?.message ||
             storesRes.error?.message ||
             productsRes.error?.message ||
-            "Could not load your dashboard right now."
+            t("dashboard.errLoadDashboard")
         );
         setLoading(false);
         return;
@@ -214,11 +219,11 @@ function CustomerDashboardContent() {
       );
       setErrorMessage("");
     } catch {
-      setErrorMessage("Something went wrong while loading your dashboard.");
+      setErrorMessage(t("common.somethingWrong"));
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, t]);
 
   useEffect(() => {
     loadDashboardData();
@@ -244,14 +249,14 @@ function CustomerDashboardContent() {
         .eq("store_id", storeId);
 
       if (error) {
-        setRemoveError(error.message || "Could not remove saved store.");
+        setRemoveError(error.message || t("store.errRemoveFavorite"));
         setRemovingStoreId(null);
         return;
       }
 
       setSavedStores((prev) => prev.filter((item) => item.id !== storeId));
     } catch {
-      setRemoveError("Something went wrong while removing the store.");
+      setRemoveError(t("common.somethingWrong"));
     } finally {
       setRemovingStoreId(null);
     }
@@ -278,7 +283,8 @@ function CustomerDashboardContent() {
   }, [allStores, location, radiusKm]);
 
   const nearestSixStores = nearbyStores.slice(0, 6);
-  const displayName = profile?.full_name?.trim() || "Shopper";
+  const displayName =
+    profile?.full_name?.trim() || t("dashboard.customerDefaultName");
   const avatarLetter = displayName.charAt(0).toUpperCase();
 
   return (
@@ -286,7 +292,7 @@ function CustomerDashboardContent() {
       {/* 1. Gradient Plum-to-Coral Welcome Banner */}
       <div className="rounded-3xl bg-gradient-to-r from-plum-900 via-plum-700 to-coral-500 p-6 text-white shadow-md sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
+          <div className="flex min-w-0 items-center gap-4">
             {/* Avatar circle with first letter of name */}
             <div
               aria-hidden="true"
@@ -294,14 +300,14 @@ function CustomerDashboardContent() {
             >
               {avatarLetter}
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-xs font-semibold uppercase tracking-wide text-coral-100">
-                Customer Dashboard
+                {t("dashboard.customerBadge")}
               </span>
-              <h1 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
-                Welcome, {displayName}
+              <h1 className="mt-1.5 break-words text-2xl font-bold tracking-tight sm:text-3xl">
+                {t("dashboard.customerWelcome", { name: displayName })}
               </h1>
-              <p className="mt-0.5 text-xs text-plum-100 sm:text-sm">
+              <p className="mt-0.5 truncate text-xs text-plum-100 sm:text-sm">
                 {user?.email}
               </p>
             </div>
@@ -309,10 +315,10 @@ function CustomerDashboardContent() {
 
           <Link
             href="/products?near=1"
-            className="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-plum-900 shadow-sm transition-colors hover:bg-coral-50 sm:self-center"
+            className="inline-flex flex-wrap items-center justify-center gap-2 self-start rounded-xl bg-white px-5 py-2.5 text-center text-sm font-bold text-plum-900 shadow-sm transition-colors hover:bg-coral-50 sm:self-center"
           >
             <span aria-hidden="true">📍</span>
-            <span>Find products near me</span>
+            <span>{t("hero.findNearMe")}</span>
           </Link>
         </div>
       </div>
@@ -336,14 +342,16 @@ function CustomerDashboardContent() {
               />
             </svg>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-plum-600">
-              Saved Stores
+              {t("dashboard.savedStoresStat")}
             </p>
             <p className="mt-0.5 text-2xl font-bold text-plum-900">
               {loading ? "..." : savedStores.length}
             </p>
-            <p className="text-xs text-plum-700">Your favourite makers</p>
+            <p className="text-xs text-plum-700">
+              {t("dashboard.yourFavouriteMakers")}
+            </p>
           </div>
         </div>
 
@@ -364,14 +372,16 @@ function CustomerDashboardContent() {
               />
             </svg>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-plum-600">
-              Products Available
+              {t("dashboard.productsAvailableStat")}
             </p>
             <p className="mt-0.5 text-2xl font-bold text-plum-900">
               {loading ? "..." : totalProductsCount}
             </p>
-            <p className="text-xs text-plum-700">Across HerMarket</p>
+            <p className="text-xs text-plum-700">
+              {t("dashboard.acrossHerMarket")}
+            </p>
           </div>
         </div>
 
@@ -397,15 +407,17 @@ function CustomerDashboardContent() {
               />
             </svg>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wide text-plum-600">
-              Stores Near You
+              {t("dashboard.storesNearYouStat")}
             </p>
             <p className="mt-0.5 text-2xl font-bold text-plum-900">
               {loading ? "..." : location ? nearbyStores.length : "—"}
             </p>
             <p className="truncate text-xs text-plum-700">
-              {location ? `Near ${location.label}` : "No location set yet"}
+              {location
+                ? t("dashboard.nearAreaSub", { label: location.label })
+                : t("dashboard.noLocationSetYet")}
             </p>
           </div>
         </div>
@@ -420,7 +432,7 @@ function CustomerDashboardContent() {
             onClick={handleRetry}
             className="mt-3 rounded-xl bg-plum-800 px-5 py-2 text-xs font-semibold text-white hover:bg-plum-700"
           >
-            Try Again
+            {t("common.tryAgain")}
           </button>
         </div>
       )}
@@ -428,17 +440,19 @@ function CustomerDashboardContent() {
       {/* 3. Saved Stores Grid */}
       <div className="rounded-2xl border border-plum-100 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-plum-100 pb-4">
-          <div>
-            <h2 className="text-xl font-bold text-plum-900">Saved stores</h2>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold text-plum-900">
+              {t("dashboard.savedStoresHeading")}
+            </h2>
             <p className="mt-1 text-sm text-plum-700">
-              Quick access to your favourite women-owned storefronts.
+              {t("dashboard.savedStoresSub")}
             </p>
           </div>
           <Link
             href="/products"
             className="text-sm font-semibold text-coral-600 hover:underline"
           >
-            Explore marketplace &rarr;
+            {t("dashboard.exploreMarketplace")} &rarr;
           </Link>
         </div>
 
@@ -466,17 +480,16 @@ function CustomerDashboardContent() {
               💝
             </p>
             <h3 className="mt-2 text-base font-semibold text-plum-900">
-              No saved stores yet
+              {t("dashboard.noSavedStoresYet")}
             </h3>
             <p className="mt-1 text-sm text-plum-700">
-              Tap the heart icon on any storefront to save your favourite home
-              businesses here.
+              {t("dashboard.noSavedStoresSub")}
             </p>
             <Link
               href="/products"
               className="mt-4 inline-block rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-coral-600"
             >
-              Browse Marketplace
+              {t("dashboard.browseMarketplace")}
             </Link>
           </div>
         ) : (
@@ -502,30 +515,30 @@ function CustomerDashboardContent() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-plum-800 shadow-2xs">
                         <span aria-hidden="true">{cat.emoji}</span>
-                        <span>{cat.label}</span>
+                        <span>{t(`categories.${cat.value}`)}</span>
                       </span>
 
                       {distKm !== null && (
                         <span className="rounded-full bg-coral-50 px-2.5 py-0.5 text-xs font-semibold text-coral-600">
-                          📍 {formatDistance(distKm)}
+                          📍 {formatTranslatedDistance(distKm, t)}
                         </span>
                       )}
                     </div>
 
-                    <h3 className="mt-3 text-base font-bold text-plum-900">
+                    <h3 className="mt-3 break-words text-base font-bold text-plum-900">
                       {store.name}
                     </h3>
-                    <p className="mt-1 text-xs text-plum-700">
-                      📍 {store.address || "Local neighbourhood"}
+                    <p className="mt-1 break-words text-xs text-plum-700">
+                      📍 {store.address || t("store.localNeighbourhood")}
                     </p>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-plum-100 pt-3">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-plum-100 pt-3">
                     <Link
                       href={`/store/${store.slug}`}
                       className="text-xs font-semibold text-plum-800 hover:text-coral-600 hover:underline"
                     >
-                      Visit store &rarr;
+                      {t("dashboard.visitStore")} &rarr;
                     </Link>
 
                     <button
@@ -534,7 +547,9 @@ function CustomerDashboardContent() {
                       disabled={isRemoving}
                       className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:opacity-60"
                     >
-                      {isRemoving ? "Removing..." : "Remove"}
+                      {isRemoving
+                        ? t("dashboard.removing")
+                        : t("dashboard.remove")}
                     </button>
                   </div>
                 </article>
@@ -547,14 +562,17 @@ function CustomerDashboardContent() {
       {/* 4. Stores Near You Section (Nearest 6) */}
       <div className="rounded-2xl border border-plum-100 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-plum-100 pb-4">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-xl font-bold text-plum-900">
-              Stores near you
+              {t("dashboard.storesNearYouHeading")}
             </h2>
             <p className="mt-1 text-sm text-plum-700">
               {location
-                ? `Nearest women-led stores within ${radiusKm} km of ${location.label}.`
-                : "Set your area to discover home businesses closest to you."}
+                ? t("dashboard.storesNearYouSub", {
+                    radius: radiusKm,
+                    label: location.label,
+                  })
+                : t("dashboard.setAreaSub")}
             </p>
           </div>
 
@@ -563,7 +581,9 @@ function CustomerDashboardContent() {
             onClick={() => openGate(location ? "change" : "initial")}
             className="rounded-xl border border-plum-200 bg-plum-50 px-4 py-2 text-xs font-semibold text-plum-800 transition-colors hover:bg-plum-100"
           >
-            {location ? "Change location" : "Set location"}
+            {location
+              ? t("location.changeLocationBtn")
+              : t("dashboard.setLocation")}
           </button>
         </div>
 
@@ -573,18 +593,17 @@ function CustomerDashboardContent() {
               📍
             </p>
             <h3 className="mt-2 text-base font-semibold text-plum-900">
-              No location saved yet
+              {t("dashboard.noLocationSavedYet")}
             </h3>
             <p className="mt-1 text-sm text-plum-700">
-              Choose your neighbourhood to see nearby bakers, tailors, and
-              artisans sorted by distance.
+              {t("dashboard.noLocationSavedSub")}
             </p>
             <button
               type="button"
               onClick={() => openGate("initial")}
               className="mt-4 rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-coral-600"
             >
-              Set location
+              {t("dashboard.setLocation")}
             </button>
           </div>
         ) : loading ? (
@@ -602,10 +621,13 @@ function CustomerDashboardContent() {
               🏪
             </p>
             <h3 className="mt-2 text-base font-semibold text-plum-900">
-              No stores within {radiusKm} km of {location.label}
+              {t("dashboard.noStoresWithinRadius", {
+                radius: radiusKm,
+                label: location.label,
+              })}
             </h3>
             <p className="mt-1 text-sm text-plum-700">
-              Try picking another locality or browse all marketplace products.
+              {t("dashboard.tryAnotherOrBrowse")}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-3">
               <button
@@ -613,13 +635,13 @@ function CustomerDashboardContent() {
                 onClick={() => openGate("change")}
                 className="rounded-xl bg-plum-800 px-4 py-2 text-xs font-semibold text-white hover:bg-plum-700"
               >
-                Change location
+                {t("location.changeLocationBtn")}
               </button>
               <Link
                 href="/products?all=1"
                 className="rounded-xl border border-plum-200 px-4 py-2 text-xs font-semibold text-plum-800 hover:bg-plum-50"
               >
-                Browse all products
+                {t("location.browseAllProducts")}
               </Link>
             </div>
           </div>
@@ -637,23 +659,23 @@ function CustomerDashboardContent() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-plum-50 px-2.5 py-1 text-xs font-medium text-plum-800">
                         <span aria-hidden="true">{cat.emoji}</span>
-                        <span>{cat.label}</span>
+                        <span>{t(`categories.${cat.value}`)}</span>
                       </span>
                       <span className="rounded-full bg-coral-50 px-2.5 py-1 text-xs font-semibold text-coral-600">
-                        📍 {formatDistance(store._distanceKm)}
+                        📍 {formatTranslatedDistance(store._distanceKm, t)}
                       </span>
                     </div>
 
-                    <h3 className="mt-3 text-base font-bold text-plum-900 group-hover:text-plum-700">
+                    <h3 className="mt-3 break-words text-base font-bold text-plum-900 group-hover:text-plum-700">
                       {store.name}
                     </h3>
-                    <p className="mt-1 text-xs text-plum-700">
-                      📍 {store.address || "Local neighbourhood"}
+                    <p className="mt-1 break-words text-xs text-plum-700">
+                      📍 {store.address || t("store.localNeighbourhood")}
                     </p>
                   </div>
 
                   <p className="mt-4 text-xs font-semibold text-coral-600">
-                    Visit storefront &rarr;
+                    {t("home.visitStorefront")} &rarr;
                   </p>
                 </Link>
               );
@@ -665,17 +687,19 @@ function CustomerDashboardContent() {
       {/* 5. Fresh Picks (Latest 4 Products) */}
       <div className="rounded-2xl border border-plum-100 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-plum-100 pb-4">
-          <div>
-            <h2 className="text-xl font-bold text-plum-900">Fresh picks</h2>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold text-plum-900">
+              {t("dashboard.freshPicksHeading")}
+            </h2>
             <p className="mt-1 text-sm text-plum-700">
-              Latest creations just added across HerMarket.
+              {t("dashboard.freshPicksSub")}
             </p>
           </div>
           <Link
             href="/products"
             className="text-sm font-semibold text-coral-600 hover:underline"
           >
-            View all products &rarr;
+            {t("home.viewAllProducts")} &rarr;
           </Link>
         </div>
 
@@ -691,7 +715,7 @@ function CustomerDashboardContent() {
         ) : freshProducts.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-dashed border-plum-200 bg-plum-50/40 p-8 text-center">
             <p className="text-sm font-medium text-plum-800">
-              No products listed yet. Check back soon!
+              {t("home.noProductsListedYet")}
             </p>
           </div>
         ) : (

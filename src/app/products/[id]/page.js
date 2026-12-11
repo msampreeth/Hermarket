@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getCategoryInfo } from "@/lib/categories";
 import { isSupabaseConfigured, supabase } from "@/lib/supabaseClient";
+import { useLanguage } from "@/context/LanguageContext";
 import ContactSellerButtons from "@/components/ContactSellerButtons";
 
 /**
@@ -14,6 +15,7 @@ import ContactSellerButtons from "@/components/ContactSellerButtons";
 function ProductDetailContent() {
   const params = useParams();
   const productId = params?.id;
+  const { t } = useLanguage();
 
   const [product, setProduct] = useState(null);
   const [store, setStore] = useState(null);
@@ -34,7 +36,7 @@ function ProductDetailContent() {
 
       if (productError) {
         setErrorMessage(
-          productError.message || "Could not load this product."
+          productError.message || t("products.unableToLoadProduct")
         );
         setLoading(false);
         return;
@@ -63,11 +65,11 @@ function ProductDetailContent() {
 
       setErrorMessage("");
     } catch {
-      setErrorMessage("Something went wrong while loading this product.");
+      setErrorMessage(t("common.somethingWrong"));
     } finally {
       setLoading(false);
     }
-  }, [productId]);
+  }, [productId, t]);
 
   useEffect(() => {
     loadProductDetail();
@@ -102,7 +104,7 @@ function ProductDetailContent() {
       <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
           <h1 className="text-xl font-bold text-plum-900">
-            Unable to Load Product
+            {t("products.unableToLoadProduct")}
           </h1>
           <p className="mt-2 text-sm text-red-700">{errorMessage}</p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -111,13 +113,13 @@ function ProductDetailContent() {
               onClick={handleRetry}
               className="rounded-xl bg-plum-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-plum-700"
             >
-              Try Again
+              {t("common.tryAgain")}
             </button>
             <Link
               href="/products"
               className="rounded-xl border border-plum-200 bg-white px-5 py-2.5 text-sm font-medium text-plum-800 hover:bg-plum-50"
             >
-              Back to Products
+              {t("products.backToProducts")}
             </Link>
           </div>
         </div>
@@ -134,16 +136,16 @@ function ProductDetailContent() {
             🛍️
           </p>
           <h1 className="mt-3 text-2xl font-bold text-plum-900">
-            Product not found
+            {t("products.productNotFound")}
           </h1>
           <p className="mt-2 text-sm text-plum-700">
-            This item may have been removed or is no longer listed.
+            {t("products.productNotFoundSub")}
           </p>
           <Link
             href="/products"
             className="mt-6 inline-block rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-coral-600"
           >
-            Browse all products
+            {t("products.browseAllProducts")}
           </Link>
         </div>
       </section>
@@ -156,9 +158,12 @@ function ProductDetailContent() {
   return (
     <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mb-6 text-sm text-plum-700">
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-6 flex flex-wrap items-center gap-y-1 text-sm text-plum-700"
+      >
         <Link href="/products" className="font-medium hover:text-coral-600">
-          Products
+          {t("nav.products")}
         </Link>
         <span className="mx-2 text-plum-300">/</span>
         <span className="font-medium text-plum-900">{product.name}</span>
@@ -179,7 +184,9 @@ function ProductDetailContent() {
               <span className="text-5xl" aria-hidden="true">
                 {cat.emoji}
               </span>
-              <span className="text-sm font-medium">No photo available</span>
+              <span className="text-sm font-medium">
+                {t("products.noPhotoAvailable")}
+              </span>
             </div>
           )}
         </div>
@@ -188,7 +195,7 @@ function ProductDetailContent() {
         <div className="flex flex-col">
           <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-plum-50 px-3 py-1 text-xs font-semibold text-plum-800">
             <span aria-hidden="true">{cat.emoji}</span>
-            <span>{cat.label}</span>
+            <span>{t(`categories.${cat.value}`)}</span>
           </span>
 
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-plum-900 sm:text-3xl">
@@ -201,30 +208,31 @@ function ProductDetailContent() {
 
           <div className="mt-6 border-t border-plum-100 pt-5">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-plum-600">
-              Description
+              {t("products.descriptionHeading")}
             </h2>
             <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-plum-800 sm:text-base">
-              {product.description || "No description provided by the seller."}
+              {product.description || t("products.noDescriptionProvided")}
             </p>
           </div>
 
           {/* Seller's Store Card & Direct Contact Buttons */}
           {store && (
             <div className="mt-auto space-y-4 pt-8">
-              <div className="rounded-2xl border border-plum-100 bg-plum-50/70 p-4 space-y-4">
+              <div className="space-y-4 rounded-2xl border border-plum-100 bg-plum-50/70 p-4">
                 <Link
                   href={`/store/${store.slug}`}
-                  className="group flex items-center justify-between gap-4"
+                  className="group flex flex-wrap items-center justify-between gap-3"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wide text-coral-600">
-                      Sold by
+                      {t("products.soldBy")}
                     </p>
                     <p className="mt-0.5 text-base font-bold text-plum-900 group-hover:text-plum-700">
                       {store.name}
                     </p>
                     <p className="mt-0.5 text-xs text-plum-700">
-                      {storeCat?.emoji} {storeCat?.label}
+                      {storeCat?.emoji}{" "}
+                      {storeCat ? t(`categories.${storeCat.value}`) : ""}
                     </p>
                     {store.address && (
                       <p className="mt-1 text-xs font-medium text-plum-800">
@@ -234,14 +242,18 @@ function ProductDetailContent() {
                   </div>
 
                   <span className="shrink-0 rounded-xl bg-plum-800 px-3.5 py-2 text-xs font-semibold text-white transition-colors group-hover:bg-coral-500">
-                    Visit store &rarr;
+                    {t("products.visitStore")}
                   </span>
                 </Link>
 
                 <div className="border-t border-plum-200/70 pt-3">
                   <ContactSellerButtons
                     phone={store.phone}
-                    whatsappMessage={`Hi ${store.name}, I'm interested in "${product.name}" (₹${product.price}) on HerMarket!`}
+                    whatsappMessage={t("store.productWhatsappMsg", {
+                      storeName: store.name,
+                      productName: product.name,
+                      price: product.price,
+                    })}
                   />
                 </div>
               </div>

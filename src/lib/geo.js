@@ -58,35 +58,64 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
 }
 
 /**
- * Formats a distance in km into a friendly label such as "850 m away" or "2.3 km away".
+ * Returns structured distance parts { unit: "m" | "km", value } for translations.
  */
-export function formatDistance(km) {
+export function getDistanceParts(km) {
   if (km === null || km === undefined || Number.isNaN(Number(km))) {
-    return "";
+    return null;
   }
 
   const value = Number(km);
   if (value < 1) {
-    const meters = Math.round(value * 1000);
-    return `${meters} m away`;
+    return {
+      unit: "m",
+      value: String(Math.round(value * 1000)),
+    };
   }
 
-  return `${value.toFixed(1)} km away`;
+  return {
+    unit: "km",
+    value: value.toFixed(1),
+  };
+}
+
+/**
+ * Formats a distance in km into a friendly English label such as "850 m away" or "2.3 km away".
+ */
+export function formatDistance(km) {
+  const parts = getDistanceParts(km);
+  if (!parts) return "";
+  return parts.unit === "m"
+    ? `${parts.value} m away`
+    : `${parts.value} km away`;
+}
+
+/**
+ * Formats a distance using the active LanguageContext t() function.
+ */
+export function formatTranslatedDistance(km, t) {
+  const parts = getDistanceParts(km);
+  if (!parts) return "";
+  if (typeof t !== "function") {
+    return formatDistance(km);
+  }
+  return parts.unit === "m"
+    ? t("location.distanceMetersAway", { value: parts.value })
+    : t("location.distanceKmAway", { value: parts.value });
 }
 
 /**
  * Wraps navigator.geolocation.getCurrentPosition in a Promise
- * with beginner-friendly error messages for unsupported browsers,
- * denied permission, and timeouts.
+ * with tagged error codes (err.geoCode) and friendly fallback messages.
  */
 export function getCurrentPosition() {
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
-      reject(
-        new Error(
-          "Your browser does not support location access. Please enter your address manually."
-        )
+      const err = new Error(
+        "Your browser does not support location access. Please enter your address manually."
       );
+      err.geoCode = "unsupported";
+      reject(err);
       return;
     }
 
@@ -99,26 +128,26 @@ export function getCurrentPosition() {
       },
       (error) => {
         if (error.code === 1) {
-          reject(
-            new Error(
-              "Location permission was denied. Please allow location access in your browser settings and try again."
-            )
+          const err = new Error(
+            "Location permission was denied. Please allow location access in your browser settings and try again."
           );
+          err.geoCode = "denied";
+          reject(err);
           return;
         }
         if (error.code === 3) {
-          reject(
-            new Error(
-              "Location request timed out. Please check your connection or GPS and try again."
-            )
+          const err = new Error(
+            "Location request timed out. Please check your connection or GPS and try again."
           );
+          err.geoCode = "timeout";
+          reject(err);
           return;
         }
-        reject(
-          new Error(
-            "Unable to detect your location right now. Please try again."
-          )
+        const err = new Error(
+          "Unable to detect your location right now. Please try again."
         );
+        err.geoCode = "unavailable";
+        reject(err);
       },
       {
         enableHighAccuracy: true,
@@ -127,6 +156,26 @@ export function getCurrentPosition() {
       }
     );
   });
+}
+
+/**
+ * Returns a localized geolocation error message using err.geoCode and t().
+ */
+export function getGeoErrorMessage(err, t) {
+  if (typeof t !== "function") {
+    return err?.message || "Unable to detect your location right now.";
+  }
+  switch (err?.geoCode) {
+    case "unsupported":
+      return t("location.errGeoUnsupported");
+    case "denied":
+      return t("location.errGeoDenied");
+    case "timeout":
+      return t("location.errGeoTimeout");
+    case "unavailable":
+    default:
+      return t("location.errGeoUnavailable");
+  }
 }
 
 /**
@@ -170,19 +219,22 @@ export function formatNominatimLabel(item, fallback = "Your current area") {
  * Reverse-geocodes coordinates using OpenStreetMap Nominatim
  * and returns a short area label (falling back gracefully on network errors).
  */
-export async function reverseGeocodeLabel(lat, lng) {
+export async function reverseGeocodeLabel(
+  lat,
+  lng,
+  fallbackLabel = "Your current area"
+) {
   try {
     const reverseUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`;
     const res = await fetch(reverseUrl, {
       headers: { Accept: "application/json" },
     });
     if (!res.ok) {
-      return "Your current area";
+      return fallbackLabel;
     }
     const data = await res.json();
-    return formatNominatimLabel(data, "Your current area");
+    return formatNominatimLabel(data, fallbackLabel);
   } catch {
-    return "Your current area";
+    return fallbackLabel;
   }
 }
-

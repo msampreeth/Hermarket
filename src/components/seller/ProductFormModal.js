@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { CATEGORIES } from "@/lib/categories";
+import { useLanguage } from "@/context/LanguageContext";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2MB limit
 
@@ -19,6 +20,7 @@ export default function ProductFormModal({
   onClose,
   onSaved,
 }) {
+  const { t } = useLanguage();
   const isEditing = Boolean(product);
 
   // Form fields
@@ -66,17 +68,13 @@ export default function ProductFormModal({
 
     // 1. Validate image file type
     if (!file.type || !file.type.startsWith("image/")) {
-      setErrorMessage(
-        "Only image files are allowed (JPG, PNG, WebP, etc.). Please choose an image."
-      );
+      setErrorMessage(t("dashboard.errOnlyImages"));
       return;
     }
 
     // 2. Validate 2MB file size limit
     if (file.size > MAX_IMAGE_BYTES) {
-      setErrorMessage(
-        "That photo is larger than 2MB. Please choose a smaller image."
-      );
+      setErrorMessage(t("dashboard.errImageTooLarge"));
       return;
     }
 
@@ -94,14 +92,14 @@ export default function ProductFormModal({
 
   function validateForm() {
     if (!name.trim()) {
-      return "Please enter a product name.";
+      return t("dashboard.errProductName");
     }
     const numericPrice = Number(price);
     if (!price || Number.isNaN(numericPrice) || numericPrice <= 0) {
-      return "Please enter a valid price in ₹ (greater than 0).";
+      return t("dashboard.errProductPrice");
     }
     if (!category) {
-      return "Please select a category.";
+      return t("dashboard.errProductCategory");
     }
     return "";
   }
@@ -117,7 +115,7 @@ export default function ProductFormModal({
     }
 
     if (!supabase || !userId || !storeId) {
-      setErrorMessage("Missing store information. Please refresh and try again.");
+      setErrorMessage(t("dashboard.errMissingStoreInfo"));
       return;
     }
 
@@ -140,7 +138,7 @@ export default function ProductFormModal({
 
         if (uploadError) {
           setErrorMessage(
-            uploadError.message || "Could not upload the photo. Please try again."
+            uploadError.message || t("dashboard.errUploadPhoto")
           );
           setSaving(false);
           return;
@@ -172,7 +170,7 @@ export default function ProductFormModal({
           .single();
 
         if (error) {
-          setErrorMessage(error.message || "Could not update product.");
+          setErrorMessage(error.message || t("dashboard.errUpdateProduct"));
           setSaving(false);
           return;
         }
@@ -186,7 +184,7 @@ export default function ProductFormModal({
           .single();
 
         if (error) {
-          setErrorMessage(error.message || "Could not add product.");
+          setErrorMessage(error.message || t("dashboard.errAddProduct"));
           setSaving(false);
           return;
         }
@@ -194,7 +192,7 @@ export default function ProductFormModal({
         onSaved(data, false);
       }
     } catch {
-      setErrorMessage("Something went wrong while saving your product.");
+      setErrorMessage(t("common.somethingWrong"));
       setSaving(false);
     }
   }
@@ -212,13 +210,15 @@ export default function ProductFormModal({
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-plum-100 pb-4">
           <h3 id="product-modal-title" className="text-xl font-bold text-plum-900">
-            {isEditing ? "Edit Product" : "Add New Product"}
+            {isEditing
+              ? t("dashboard.editProductTitle")
+              : t("dashboard.addProductTitle")}
           </h3>
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close modal"
+            aria-label={t("common.close")}
             className="rounded-lg p-1.5 text-plum-600 transition-colors hover:bg-plum-50 hover:text-plum-900"
           >
             <svg
@@ -254,14 +254,14 @@ export default function ProductFormModal({
               htmlFor="product-name"
               className="block text-sm font-medium text-plum-900"
             >
-              Product Name
+              {t("dashboard.productNameLabel")}
             </label>
             <input
               id="product-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Homemade Chocolate Truffle Cake"
+              placeholder={t("dashboard.productNamePlaceholder")}
               required
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
@@ -274,7 +274,7 @@ export default function ProductFormModal({
                 htmlFor="product-price"
                 className="block text-sm font-medium text-plum-900"
               >
-                Price (₹)
+                {t("dashboard.priceLabel")}
               </label>
               <input
                 id="product-price"
@@ -283,7 +283,7 @@ export default function ProductFormModal({
                 step="any"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                placeholder="e.g. 450"
+                placeholder={t("dashboard.pricePlaceholder")}
                 required
                 className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
               />
@@ -294,7 +294,7 @@ export default function ProductFormModal({
                 htmlFor="product-category"
                 className="block text-sm font-medium text-plum-900"
               >
-                Category
+                {t("dashboard.categoryLabel")}
               </label>
               <select
                 id="product-category"
@@ -304,7 +304,7 @@ export default function ProductFormModal({
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>
-                    {cat.emoji} {cat.label}
+                    {cat.emoji} {t(`categories.${cat.value}`)}
                   </option>
                 ))}
               </select>
@@ -317,14 +317,14 @@ export default function ProductFormModal({
               htmlFor="product-description"
               className="block text-sm font-medium text-plum-900"
             >
-              Description
+              {t("dashboard.descriptionLabel")}
             </label>
             <textarea
               id="product-description"
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Size, ingredients, materials, or custom order notes..."
+              placeholder={t("dashboard.descriptionPlaceholder")}
               className="mt-1.5 w-full rounded-xl border border-plum-200 px-3.5 py-2.5 text-sm text-plum-950 outline-none transition-colors focus:border-plum-600 focus:ring-2 focus:ring-plum-100"
             />
           </div>
@@ -332,7 +332,10 @@ export default function ProductFormModal({
           {/* Photo upload with preview */}
           <div>
             <span className="block text-sm font-medium text-plum-900">
-              Product Photo <span className="text-xs font-normal text-plum-600">(max 2MB)</span>
+              {t("dashboard.productPhotoLabel")}{" "}
+              <span className="text-xs font-normal text-plum-600">
+                {t("dashboard.max2mb")}
+              </span>
             </span>
 
             {/* Preview box */}
@@ -340,25 +343,27 @@ export default function ProductFormModal({
               <div className="mt-2 overflow-hidden rounded-xl border border-plum-200 bg-plum-50">
                 <img
                   src={activePreview}
-                  alt="Product preview"
+                  alt={name || t("dashboard.currentProductPhoto")}
                   className="h-48 w-full object-cover"
                 />
-                <div className="flex items-center justify-between bg-white px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2 text-xs">
                   <span className="truncate text-plum-700">
-                    {selectedFile ? selectedFile.name : "Current product photo"}
+                    {selectedFile
+                      ? selectedFile.name
+                      : t("dashboard.currentProductPhoto")}
                   </span>
                   <button
                     type="button"
                     onClick={handleRemovePhoto}
                     className="font-semibold text-red-600 hover:underline"
                   >
-                    Remove photo
+                    {t("dashboard.removePhoto")}
                   </button>
                 </div>
               </div>
             ) : (
               <div className="mt-2 flex h-32 items-center justify-center rounded-xl border border-dashed border-plum-200 bg-plum-50/60 px-4 text-center text-xs text-plum-600">
-                No photo selected yet. Take a photo or pick one from your gallery.
+                {t("dashboard.noPhotoSelected")}
               </div>
             )}
 
@@ -388,7 +393,7 @@ export default function ProductFormModal({
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-plum-200 bg-plum-50 px-4 py-2.5 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-100 disabled:opacity-60"
               >
                 <span aria-hidden="true">📷</span>
-                <span>Take photo</span>
+                <span>{t("dashboard.takePhoto")}</span>
               </button>
 
               <button
@@ -398,7 +403,7 @@ export default function ProductFormModal({
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-plum-200 bg-white px-4 py-2.5 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-50 disabled:opacity-60"
               >
                 <span aria-hidden="true">🖼️</span>
-                <span>Choose from gallery</span>
+                <span>{t("dashboard.chooseFromGallery")}</span>
               </button>
             </div>
           </div>
@@ -411,7 +416,7 @@ export default function ProductFormModal({
               disabled={saving}
               className="rounded-xl border border-plum-200 px-4 py-2.5 text-sm font-medium text-plum-800 transition-colors hover:bg-plum-50 disabled:opacity-60"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="submit"
@@ -419,10 +424,10 @@ export default function ProductFormModal({
               className="rounded-xl bg-coral-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-coral-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving
-                ? "Saving..."
+                ? t("common.saving")
                 : isEditing
-                  ? "Save Changes"
-                  : "Add Product"}
+                  ? t("dashboard.saveChanges")
+                  : t("dashboard.addProduct")}
             </button>
           </div>
         </form>
